@@ -15,7 +15,7 @@ import os
 from dotenv import load_dotenv
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-from grill_bot.adapters.slack_bot import build_app
+from grill_bot.adapters.slack_bot import IssueRef, build_app
 
 
 def main() -> None:
@@ -23,8 +23,8 @@ def main() -> None:
     bot_token = os.environ["SLACK_BOT_TOKEN"]
     app_token = os.environ["SLACK_APP_TOKEN"]
 
-    owned_threads: set[str] = set()  # populated per session by the polling loop (ticket 07)
-    app = build_app(bot_token, owned_threads)
+    owned: dict[str, IssueRef] = {}  # populated per session by the polling loop (ticket 07)
+    app = build_app(bot_token, owned)
     SocketModeHandler(app, app_token).start()  # type: ignore[no-untyped-call]
 
 

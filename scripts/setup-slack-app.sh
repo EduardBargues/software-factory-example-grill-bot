@@ -224,12 +224,16 @@ oauth_config:
     bot:
       - app_mentions:read
       - chat:write
+      - channels:history
+      - groups:history
 settings:
   event_subscriptions:
     bot_events:
       - app_mention
   socket_mode_enabled: true
 MANIFEST
+warn "channels:history and groups:history are new scopes — the app must be REINSTALLED"
+warn "(Settings → Install App → Reinstall to workspace) to get a fresh xoxb token."
 pause "App created? Press Enter."
 
 # --- Stage 2: app-level token (SLACK_APP_TOKEN) ----------------------------
