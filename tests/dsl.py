@@ -143,7 +143,7 @@ class _Then:
         scenario.executor.submit.assert_called_once()
 
     def the_bot_submitted_only_one_turn(self, scenario: Scenario) -> None:
-        scenario.executor.submit.assert_called_once()
+        self.the_bot_submitted_a_turn(scenario)
 
     def the_bot_posted_the_claude_reply(
         self, scenario: Scenario, reply: str, *, in_thread: str, in_channel: str

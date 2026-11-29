@@ -65,6 +65,12 @@ class _TurnState:
             self._running = False
             return False
 
+    def abort(self) -> None:
+        """Reset the state machine after an unrecoverable turn error."""
+        with self._mutex:
+            self._running = False
+            self._pending = False
+
 
 class _SeenEvents:
     """Bounded FIFO dedup set for Slack event_ids (guards against Slack redeliveries)."""
@@ -87,6 +93,7 @@ class _SeenEvents:
 
 
 def _fetch_issue_body(issue_ref: IssueRef) -> str:
+    """Fetches the GitHub issue body text via the gh CLI."""
     gh = shutil.which("gh")
     if gh is None:
         raise RuntimeError("gh CLI not found on PATH; install GitHub CLI to fetch issues")
@@ -197,7 +204,11 @@ def _make_mention_handler(
 
             def _loop() -> None:
                 while True:
-                    _do_turn(client, channel, thread_ts, issue_ref, bot_user_id)
+                    try:
+                        _do_turn(client, channel, thread_ts, issue_ref, bot_user_id)
+                    except Exception:
+                        state.abort()
+                        break
                     if not state.finish():
                         break
 
