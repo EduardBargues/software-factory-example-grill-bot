@@ -1,4 +1,10 @@
-"""Claude adapter — stateless per-turn shell-out to the local claude CLI."""
+"""Claude adapter — stateless per-turn shell-out to the local claude CLI.
+
+Deliberately a subprocess, not the `anthropic` SDK: `claude -p` authenticates from the local
+CLI session (the user's Claude subscription), so turns cost ~€0. The SDK would need an
+`ANTHROPIC_API_KEY` and bill per-token. Revisit at deploy (#11), where a container has no local
+CLI session and needs its own credential (key via SSM, or WIF) anyway.
+"""
 
 import shutil
 import subprocess  # nosec B404
