@@ -200,7 +200,7 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=5
+TOTAL_STAGES=6
 
 banner "Set up the Slack app for the grill-bot"
 
@@ -259,7 +259,17 @@ step "In Slack, create or open a channel (e.g. #grill-test)."
 step "Invite the bot: type  /invite @grill-bot  in that channel."
 pause "Bot invited? Press Enter."
 
-# --- Stage 5: run it -------------------------------------------------------
+# --- Stage 5: GitHub token (GITHUB_TOKEN) ----------------------------------
+stage "GitHub token for reading issues"
+say "The bot reads the grilling issue (title + body) via the GitHub API."
+open_url "https://github.com/settings/personal-access-tokens/new"
+step "Create a fine-grained token scoped to the grill-bot repo."
+step "Repository permissions: Issues -> Read-only (Metadata read is automatic)."
+step "Copy the token -- it starts with 'github_pat_'."
+ask_secret GITHUB_TOKEN "Paste the GitHub token (github_pat_...):"
+write_env GITHUB_TOKEN "$GITHUB_TOKEN"
+
+# --- Stage 6: run it -------------------------------------------------------
 stage "Run it"
 say "Start the bot -- it connects over Socket Mode and listens for @mentions:"
 step "uv run python -m grill_bot"

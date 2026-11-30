@@ -1,40 +1,13 @@
-"""GitHub adapter — fetches the originating issue via the gh CLI. Only GitHub lives here."""
+"""GitHub adapter — fetches an issue via PyGithub. Only GitHub lives here; a pure function."""
 
-import json
-import shutil
-import subprocess  # nosec B404
-from dataclasses import dataclass
-
-from grill_bot.grilling import Issue
+from github import Auth, Github
 
 
-@dataclass(frozen=True)
-class IssueRef:
-    """Locates a GitHub issue: repo as 'owner/name', plus the issue number."""
-
-    repo: str
-    number: int
-
-
-def fetch_issue(issue_ref: IssueRef) -> Issue:
-    """Fetches the issue's title and body via the gh CLI."""
-    gh = shutil.which("gh")
-    if gh is None:
-        raise RuntimeError("gh CLI not found on PATH; install GitHub CLI to fetch issues")
-    result = subprocess.run(  # nosec B603
-        [
-            gh,
-            "issue",
-            "view",
-            str(issue_ref.number),
-            "--repo",
-            issue_ref.repo,
-            "--json",
-            "title,body",
-        ],
-        capture_output=True,
-        text=True,
-        check=True,
-    )
-    data = json.loads(result.stdout)
-    return Issue(title=str(data.get("title", "")), body=str(data.get("body", "")))
+def fetch_issue(token: str, repo: str, number: int) -> tuple[str, str]:
+    """Returns an issue's (title, body). `repo` is 'owner/name'."""
+    client = Github(auth=Auth.Token(token))
+    try:
+        issue = client.get_repo(repo).get_issue(number)
+        return issue.title, issue.body or ""
+    finally:
+        client.close()

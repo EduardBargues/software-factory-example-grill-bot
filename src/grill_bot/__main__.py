@@ -1,8 +1,9 @@
-"""Entry point + composition root — wires the Slack adapter to GitHub, grilling, and Claude.
+"""Entry point — owns the Slack Socket Mode connection and dispatches to the use case.
 
-This is the one place that knows all the pieces fit together. The Slack adapter stays agnostic:
-it calls the `on_answer` port defined here, which fetches the issue (GitHub) and the thread
-(Slack), builds the transcript (grilling), runs the turn (Claude), and posts the reply (Slack).
+On an @mention, it pulls the primitives off the event and calls `on_bot_mentioned`. Bolt acks
+the Events-API envelope immediately and runs this listener on its background thread pool
+(`process_before_response=False`, the default), so the multi-second turn never delays the ack or
+blocks other events — Slack does not retry. (De-duping retried deliveries is #18.)
 
 The service runs constantly and posts nothing on startup. Sessions are registered by the polling
 loop (ticket 07) into `owned`; until then the registry is empty. In a container there is no
@@ -10,30 +11,36 @@ loop (ticket 07) into `owned`; until then the registry is empty. In a container 
 """
 
 import os
+from typing import Any
 
 from dotenv import load_dotenv
+from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
-from slack_sdk import WebClient
 
-from grill_bot.adapters import claude, github, slack_bot
-from grill_bot.adapters.github import IssueRef
-from grill_bot.grilling import build_transcript
+from grill_bot.adapters import slack
+from grill_bot.use_case_on_bot_mentioned import IssueRef, Mention, on_bot_mentioned
 
 
 def main() -> None:
     load_dotenv(override=False)  # no-op in a container; injected env vars take precedence
     bot_token = os.environ["SLACK_BOT_TOKEN"]
     app_token = os.environ["SLACK_APP_TOKEN"]
+    github_token = os.environ["GITHUB_TOKEN"]
 
     owned: dict[str, IssueRef] = {}  # populated per session by the polling loop (ticket 07)
+    app = App(token=bot_token)
+    bot_id = slack.bot_user_id(app.client)
 
-    def on_answer(client: WebClient, channel: str, thread_ts: str) -> None:
-        issue = github.fetch_issue(owned[thread_ts])
-        messages = slack_bot.fetch_thread(client, channel, thread_ts, slack_bot.bot_user_id(client))
-        reply = claude.run_turn(build_transcript(issue, messages))
-        slack_bot.post_reply(client, channel, thread_ts, reply)
+    @app.event("app_mention")
+    def handle_mention(event: dict[str, Any]) -> None:
+        mention = Mention(
+            channel=str(event.get("channel") or ""),
+            thread_ts=event.get("thread_ts"),
+            message_ts=str(event.get("ts") or ""),
+            text=str(event.get("text") or ""),
+        )
+        on_bot_mentioned(app.client, github_token, owned, bot_id, mention)
 
-    app = slack_bot.build_app(bot_token, lambda thread_ts: thread_ts in owned, on_answer)
     SocketModeHandler(app, app_token).start()  # type: ignore[no-untyped-call]
 
 
