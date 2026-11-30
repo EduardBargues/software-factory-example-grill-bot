@@ -53,6 +53,13 @@ repos:
         entry: uv run python scripts/check_test_conventions.py
         language: system
         files: ^tests/.*\.py$
+      # Ports & adapters import boundaries (CODING_STANDARDS: Architecture).
+      - id: import-linter
+        name: import boundaries (ports & adapters)
+        entry: uv run lint-imports
+        language: system
+        pass_filenames: false
+        files: ^(src/|pyproject\.toml$)
       - id: mypy
         name: mypy (strict)
         entry: uv run mypy
