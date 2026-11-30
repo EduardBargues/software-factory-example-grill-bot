@@ -1,8 +1,9 @@
 """Given / When / Then test DSL. A Scenario hides the mocks so tests speak only GLOSSARY terms.
 
-Tests describe domain scenarios — what the bot does when mentioned — not adapter mechanics. The
-adapters (GitHub, Slack, Claude) are the I/O boundary: a scenario mocks them and asserts the
-behaviour (which message the bot posts). Tense by role: given → future, when → present, then → past.
+Tests describe domain scenarios — what the bot does when mentioned — not adapter mechanics or
+internal helpers. The adapters (GitHub, Slack, Claude) are the I/O boundary: a scenario mocks them
+and asserts the behaviour (which message the bot posts, what the turn was fed). Tense by role:
+given → future, when → present, then → past.
 """
 
 from pytest_mock import MockerFixture, MockType
@@ -10,11 +11,8 @@ from pytest_mock import MockerFixture, MockType
 from grill_bot.use_case_on_bot_mentioned import (
     NUDGE_MESSAGE,
     OUT_OF_SESSION_MESSAGE,
-    Issue,
     IssueRef,
     Mention,
-    Message,
-    build_transcript,
     on_bot_mentioned,
 )
 
@@ -30,10 +28,8 @@ class Scenario:
         self._mocker = mocker
         self.client: MockType = mocker.MagicMock()
         self.post_message: MockType = mocker.MagicMock()
+        self.run_turn: MockType = mocker.MagicMock()
         self.owned: dict[str, IssueRef] = {}
-        self.issue: Issue = Issue(title="", body="")
-        self.messages: list[Message] = []
-        self.transcript: str = ""
 
 
 class _Given:
@@ -49,13 +45,9 @@ class _Given:
         scenario._mocker.patch("grill_bot.adapters.slack.fetch_thread", return_value=pairs)
 
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
-        scenario._mocker.patch("grill_bot.adapters.claude.run_turn", return_value=reply)
-
-    def the_issue_is(self, scenario: Scenario, *, title: str, body: str) -> None:
-        scenario.issue = Issue(title=title, body=body)
-
-    def the_thread_is(self, scenario: Scenario, messages: list[Message]) -> None:
-        scenario.messages = messages
+        scenario.run_turn = scenario._mocker.patch(
+            "grill_bot.adapters.claude.run_turn", return_value=reply
+        )
 
 
 class _When:
@@ -69,9 +61,6 @@ class _When:
         scenario.post_message = scenario._mocker.patch("grill_bot.adapters.slack.post_message")
         mention = Mention(channel=CHANNEL, thread_ts=thread_ts, message_ts=thread_ts, text=text)
         on_bot_mentioned(scenario.client, GH_TOKEN, scenario.owned, BOT_USER_ID, mention)
-
-    def the_transcript_is_built(self, scenario: Scenario) -> None:
-        scenario.transcript = build_transcript(scenario.issue, scenario.messages)
 
 
 class _Then:
@@ -90,8 +79,10 @@ class _Then:
             scenario.client, CHANNEL, NUDGE_MESSAGE, in_thread
         )
 
-    def the_transcript_included(self, scenario: Scenario, fragment: str) -> None:
-        assert fragment in scenario.transcript
+    def the_turn_read(self, scenario: Scenario, fragment: str) -> None:
+        scenario.run_turn.assert_called_once()
+        transcript = scenario.run_turn.call_args.args[0]
+        assert fragment in transcript
 
 
 given = _Given()
