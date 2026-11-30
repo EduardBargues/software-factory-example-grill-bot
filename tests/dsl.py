@@ -1,10 +1,13 @@
 """Given / When / Then test DSL. A Scenario hides the mocks so tests speak only GLOSSARY terms.
 
 Tests describe domain scenarios — what the bot does when mentioned — not adapter mechanics or
-internal helpers. The adapters (GitHub, Slack, Claude) are the I/O boundary: a scenario mocks them
-and asserts the behaviour (which message the bot posts, what the turn was fed). Tense by role:
-given → future, when → present, then → past.
+internal helpers. The adapters (GitHub, Slack, Claude) are the I/O boundary, mocked once per
+Scenario; a scenario asserts the behaviour (which message the bot posts, whether a turn ran and
+what it read). Conditions that always hold together live under one verb. Tense by role: given →
+future, when → present, then → past.
 """
+
+from collections.abc import Sequence
 
 from pytest_mock import MockerFixture, MockType
 
@@ -25,47 +28,53 @@ class Scenario:
     """Holds a test's mocks and state; only the DSL touches them, never a test body."""
 
     def __init__(self, mocker: MockerFixture) -> None:
-        self._mocker = mocker
         self.client: MockType = mocker.MagicMock()
-        self.post_message: MockType = mocker.MagicMock()
-        self.run_turn: MockType = mocker.MagicMock()
         self.owned: dict[str, IssueRef] = {}
+        self.post_message: MockType = mocker.patch("grill_bot.adapters.slack.post_message")
+        self.run_turn: MockType = mocker.patch("grill_bot.adapters.claude.run_turn")
+        self.fetch_issue: MockType = mocker.patch("grill_bot.adapters.github.fetch_issue")
+        self.fetch_thread: MockType = mocker.patch("grill_bot.adapters.slack.fetch_thread")
 
 
 class _Given:
     def an_active_grilling_session(
-        self, scenario: Scenario, *, in_thread: str, with_issue: IssueRef
+        self,
+        scenario: Scenario,
+        *,
+        in_thread: str,
+        issue: IssueRef,
+        content: tuple[str, str] = ("Ship the bot", "We need a grill bot."),
+        thread: Sequence[tuple[str, bool]] = (("Session started", True),),
     ) -> None:
-        scenario.owned[in_thread] = with_issue
-
-    def the_issue_will_be(self, scenario: Scenario, *, title: str, body: str) -> None:
-        scenario._mocker.patch("grill_bot.adapters.github.fetch_issue", return_value=(title, body))
-
-    def the_thread_will_have(self, scenario: Scenario, pairs: list[tuple[str, bool]]) -> None:
-        scenario._mocker.patch("grill_bot.adapters.slack.fetch_thread", return_value=pairs)
+        scenario.owned[in_thread] = issue
+        scenario.fetch_issue.return_value = content
+        scenario.fetch_thread.return_value = list(thread)
 
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
-        scenario.run_turn = scenario._mocker.patch(
-            "grill_bot.adapters.claude.run_turn", return_value=reply
-        )
+        scenario.run_turn.return_value = reply
 
 
 class _When:
     def the_bot_is_mentioned(self, scenario: Scenario, *, in_thread: str, with_answer: str) -> None:
-        self._mention(scenario, in_thread, f"<@{BOT_USER_ID}> {with_answer}")
-
-    def the_bot_is_mentioned_with_no_answer(self, scenario: Scenario, *, in_thread: str) -> None:
-        self._mention(scenario, in_thread, f"<@{BOT_USER_ID}>")
-
-    def _mention(self, scenario: Scenario, thread_ts: str, text: str) -> None:
-        scenario.post_message = scenario._mocker.patch("grill_bot.adapters.slack.post_message")
-        mention = Mention(channel=CHANNEL, thread_ts=thread_ts, message_ts=thread_ts, text=text)
+        suffix = f" {with_answer}" if with_answer else ""
+        mention = Mention(
+            channel=CHANNEL,
+            thread_ts=in_thread,
+            message_ts=in_thread,
+            text=f"<@{BOT_USER_ID}>{suffix}",
+        )
         on_bot_mentioned(scenario.client, GH_TOKEN, scenario.owned, BOT_USER_ID, mention)
 
 
 class _Then:
-    def the_bot_posted_the_reply(self, scenario: Scenario, reply: str, *, in_thread: str) -> None:
+    def the_bot_answered(
+        self, scenario: Scenario, reply: str, *, in_thread: str, having_read: list[str]
+    ) -> None:
         scenario.post_message.assert_called_once_with(scenario.client, CHANNEL, reply, in_thread)
+        scenario.run_turn.assert_called_once()
+        transcript = scenario.run_turn.call_args.args[0]
+        for fragment in having_read:
+            assert fragment in transcript
 
     def the_bot_said_the_mention_was_not_in_an_active_grilling_session(
         self, scenario: Scenario, *, in_thread: str
@@ -73,16 +82,13 @@ class _Then:
         scenario.post_message.assert_called_once_with(
             scenario.client, CHANNEL, OUT_OF_SESSION_MESSAGE, in_thread
         )
+        scenario.run_turn.assert_not_called()
 
     def the_bot_nudged_the_empty_mention(self, scenario: Scenario, *, in_thread: str) -> None:
         scenario.post_message.assert_called_once_with(
             scenario.client, CHANNEL, NUDGE_MESSAGE, in_thread
         )
-
-    def the_turn_read(self, scenario: Scenario, fragment: str) -> None:
-        scenario.run_turn.assert_called_once()
-        transcript = scenario.run_turn.call_args.args[0]
-        assert fragment in transcript
+        scenario.run_turn.assert_not_called()
 
 
 given = _Given()
