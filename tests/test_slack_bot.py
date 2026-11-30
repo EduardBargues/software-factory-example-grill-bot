@@ -1,4 +1,4 @@
-from grill_bot.adapters.slack_bot import IssueRef
+from grill_bot.adapters.github import IssueRef
 from tests.dsl import Scenario, given, then, when
 
 OWNED = "123.456"
@@ -15,17 +15,14 @@ def test_when_opening_a_grilling_session(scenario: Scenario) -> None:
 
 def test_when_mentioned_in_an_owned_thread(scenario: Scenario) -> None:
     given.an_active_grilling_session(scenario, in_thread=OWNED, with_issue=ISSUE_REF)
-    given.the_issue_body_is(scenario, "What should we build?")
-    given.the_transcript_is(scenario, messages=[])
-    given.claude_will_reply(scenario, "Here is my Sonnet reply.")
     when.the_bot_is_mentioned(scenario, in_thread=OWNED, with_answer="yes, ship it")
-    then.the_bot_posted_the_claude_reply(scenario, "Here is my Sonnet reply.", in_thread=OWNED)
+    then.the_bot_delegated_the_answer(scenario, in_thread=OWNED)
 
 
 def test_when_mentioned_in_an_unowned_thread(scenario: Scenario) -> None:
     given.an_active_grilling_session(scenario, in_thread=OWNED, with_issue=ISSUE_REF)
     when.the_bot_is_mentioned(scenario, in_thread=OTHER, with_answer="hi")
-    then.the_bot_said_it_was_out_of_session(scenario, in_thread=OTHER)
+    then.the_bot_said_the_mention_was_not_in_an_active_grilling_session(scenario, in_thread=OTHER)
 
 
 def test_when_mentioned_with_no_answer(scenario: Scenario) -> None:
