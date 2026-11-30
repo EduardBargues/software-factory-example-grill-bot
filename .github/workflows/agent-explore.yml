@@ -125,12 +125,17 @@ jobs:
             2. **Where** — files and line ranges a change would most likely touch (`path:line`).
             3. **Blast radius** — small / medium / large, with one line of why.
             4. **Door** — two-way (reversible) or one-way (hard to reverse), with one line of why.
-            5. **Risks / open questions** — anything a human should resolve first.
+            5. **Size** — is this ONE behaviour, one seam, one PR? It is TOO BIG if it bundles
+               multiple behaviours (the title has "and"/"+"), spans several layers for separate
+               reasons, or mixes a robustness/scale concern (concurrency, dedup, caching, timeouts,
+               retries) with the core behaviour — simplest-first, that layer is a follow-up ticket.
+            6. **Risks / open questions** — anything a human should resolve first. If the ticket is
+               too big, propose how to split it into smaller tickets with blocking edges.
 
             Then end with EXACTLY ONE final line — plain text, NOT wrapped in backticks or any
             code formatting (a label parser reads it) — one of:
-            VERDICT: easy-call — well-scoped, low-risk, two-way door; ready to implement.
-            VERDICT: needs-a-human — judgment, ambiguity, or security sensitivity to weigh first.
+            VERDICT: easy-call — well-scoped, ONE small PR, low-risk, two-way door; ready to implement.
+            VERDICT: needs-a-human — judgment, ambiguity, security sensitivity, OR too big (propose a split in Risks).
             VERDICT: blocked — missing info or a hard blocker; say what is needed.
 
             Do not output secrets, tokens, or anything that looks sensitive.
