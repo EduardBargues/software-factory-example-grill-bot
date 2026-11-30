@@ -3,8 +3,8 @@
 Tests describe domain scenarios — what the bot does when mentioned — not adapter mechanics or
 internal helpers. The adapters (GitHub, Slack, Claude) are the I/O boundary, mocked once per
 Scenario; a scenario asserts the behaviour (which message the bot posts, whether a turn ran and
-what it read). Conditions that always hold together live under one verb. Tense by role: given →
-future, when → present, then → past.
+what it read, how it reacts). Conditions that always hold together live under one verb. Tense by
+role: given → future, when → present, then → past.
 """
 
 from collections.abc import Sequence
@@ -12,8 +12,12 @@ from collections.abc import Sequence
 from pytest_mock import MockerFixture, MockType
 
 from grill_bot.use_case_on_bot_mentioned import (
+    DONE_REACTION,
+    FAILED_REACTION,
     NUDGE_MESSAGE,
     OUT_OF_SESSION_MESSAGE,
+    TURN_FAILED_MESSAGE,
+    WORKING_REACTION,
     IssueRef,
     Mention,
     on_bot_mentioned,
@@ -22,6 +26,7 @@ from grill_bot.use_case_on_bot_mentioned import (
 BOT_USER_ID = "UBOT123"
 CHANNEL = "C_TEST"
 GH_TOKEN = "test-token"
+MESSAGE_TS = "msg.001"  # the human's @mention message (what the bot reacts to)
 
 
 class Scenario:
@@ -34,6 +39,8 @@ class Scenario:
         self.run_turn: MockType = mocker.patch("grill_bot.adapters.claude.run_turn")
         self.fetch_issue: MockType = mocker.patch("grill_bot.adapters.github.fetch_issue")
         self.fetch_thread: MockType = mocker.patch("grill_bot.adapters.slack.fetch_thread")
+        self.add_reaction: MockType = mocker.patch("grill_bot.adapters.slack.add_reaction")
+        self.remove_reaction: MockType = mocker.patch("grill_bot.adapters.slack.remove_reaction")
 
 
 class _Given:
@@ -53,6 +60,9 @@ class _Given:
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
         scenario.run_turn.return_value = reply
 
+    def claude_will_fail(self, scenario: Scenario) -> None:
+        scenario.run_turn.side_effect = RuntimeError("claude turn failed")
+
 
 class _When:
     def the_bot_is_mentioned(self, scenario: Scenario, *, in_thread: str, with_answer: str) -> None:
@@ -60,7 +70,7 @@ class _When:
         mention = Mention(
             channel=CHANNEL,
             thread_ts=in_thread,
-            message_ts=in_thread,
+            message_ts=MESSAGE_TS,
             text=f"<@{BOT_USER_ID}>{suffix}",
         )
         on_bot_mentioned(scenario.client, GH_TOKEN, scenario.owned, BOT_USER_ID, mention)
@@ -75,6 +85,20 @@ class _Then:
         transcript = scenario.run_turn.call_args.args[0]
         for fragment in having_read:
             assert fragment in transcript
+        scenario.add_reaction.assert_any_call(
+            scenario.client, CHANNEL, MESSAGE_TS, WORKING_REACTION
+        )
+        scenario.add_reaction.assert_any_call(scenario.client, CHANNEL, MESSAGE_TS, DONE_REACTION)
+
+    def the_bot_reported_a_failure(self, scenario: Scenario, *, in_thread: str) -> None:
+        scenario.post_message.assert_called_once_with(
+            scenario.client, CHANNEL, TURN_FAILED_MESSAGE, in_thread
+        )
+        scenario.run_turn.assert_called_once()
+        scenario.add_reaction.assert_any_call(
+            scenario.client, CHANNEL, MESSAGE_TS, WORKING_REACTION
+        )
+        scenario.add_reaction.assert_any_call(scenario.client, CHANNEL, MESSAGE_TS, FAILED_REACTION)
 
     def the_bot_said_the_mention_was_not_in_an_active_grilling_session(
         self, scenario: Scenario, *, in_thread: str

@@ -24,6 +24,13 @@ def test_when_mentioned_in_an_owned_thread(scenario: Scenario) -> None:
     )
 
 
+def test_when_a_turn_fails(scenario: Scenario) -> None:
+    given.an_active_grilling_session(scenario, in_thread=OWNED, issue=ISSUE_REF)
+    given.claude_will_fail(scenario)
+    when.the_bot_is_mentioned(scenario, in_thread=OWNED, with_answer="ready")
+    then.the_bot_reported_a_failure(scenario, in_thread=OWNED)
+
+
 def test_when_mentioned_outside_a_session(scenario: Scenario) -> None:
     given.an_active_grilling_session(scenario, in_thread=OWNED, issue=ISSUE_REF)
     when.the_bot_is_mentioned(scenario, in_thread=OTHER, with_answer="hi")

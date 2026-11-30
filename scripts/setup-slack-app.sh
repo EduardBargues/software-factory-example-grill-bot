@@ -226,6 +226,7 @@ oauth_config:
       - chat:write
       - channels:history
       - groups:history
+      - reactions:write
 settings:
   event_subscriptions:
     bot_events:

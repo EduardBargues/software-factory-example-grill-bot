@@ -29,6 +29,16 @@ def post_message(client: WebClient, channel: str, text: str, thread_ts: str | No
     return str(resp["ts"])
 
 
+def add_reaction(client: WebClient, channel: str, timestamp: str, name: str) -> None:
+    """Adds an emoji reaction (e.g. 'eyes') to a message."""
+    client.reactions_add(channel=channel, timestamp=timestamp, name=name)
+
+
+def remove_reaction(client: WebClient, channel: str, timestamp: str, name: str) -> None:
+    """Removes an emoji reaction from a message."""
+    client.reactions_remove(channel=channel, timestamp=timestamp, name=name)
+
+
 def fetch_thread(
     client: WebClient, channel: str, thread_ts: str, bot_id: str
 ) -> list[tuple[str, bool]]:

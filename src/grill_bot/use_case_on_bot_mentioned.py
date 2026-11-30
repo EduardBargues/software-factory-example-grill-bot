@@ -6,6 +6,8 @@ decides whether to run a turn and posts the result. It knows GitHub, Slack, and 
 plain function calls.
 """
 
+import logging
+from contextlib import suppress
 from dataclasses import dataclass
 
 from slack_sdk import WebClient
@@ -20,6 +22,12 @@ NUDGE_MESSAGE = (
     "Looks like that message was just my name. Mention me again with your answer "
     "and I'll pick it up."
 )
+TURN_FAILED_MESSAGE = "Sorry — I hit an error running that turn. Mention me again to retry."
+
+# Reaction feedback on the human's message: working while the turn runs, then the outcome.
+WORKING_REACTION = "eyes"
+DONE_REACTION = "white_check_mark"
+FAILED_REACTION = "warning"
 
 
 @dataclass(frozen=True)
@@ -65,6 +73,13 @@ def build_transcript(issue: Issue, messages: list[Message]) -> str:
     return "\n".join(lines)
 
 
+def _swap_reaction(client: WebClient, channel: str, timestamp: str, old: str, new: str) -> None:
+    """Replaces one reaction with another; removing the old one is best-effort."""
+    with suppress(Exception):
+        slack.remove_reaction(client, channel, timestamp, old)
+    slack.add_reaction(client, channel, timestamp, new)
+
+
 def on_bot_mentioned(
     client: WebClient,
     github_token: str,
@@ -72,7 +87,11 @@ def on_bot_mentioned(
     bot_id: str,
     mention: Mention,
 ) -> None:
-    """Runs a grilling turn for a mention in an owned thread; replies inline otherwise."""
+    """Runs a grilling turn for a mention in an owned thread; replies inline otherwise.
+
+    Inside an owned thread the human's message gets a `working` reaction while the turn runs,
+    then `done` on success or `failed` on error — so a slow or broken turn is never silent.
+    """
     thread_ts = mention.thread_ts
     reply_ts = thread_ts or mention.message_ts
     if thread_ts is None or thread_ts not in owned:
@@ -82,9 +101,20 @@ def on_bot_mentioned(
     if not answer:
         slack.post_message(client, mention.channel, NUDGE_MESSAGE, reply_ts)
         return
-    issue_ref = owned[thread_ts]
-    title, body = github.fetch_issue(github_token, issue_ref.repo, issue_ref.number)
-    thread = slack.fetch_thread(client, mention.channel, thread_ts, bot_id)
-    messages = [Message(text=line, is_bot=is_bot) for line, is_bot in thread]
-    reply = claude.run_turn(build_transcript(Issue(title=title, body=body), messages))
+
+    slack.add_reaction(client, mention.channel, mention.message_ts, WORKING_REACTION)
+    try:
+        issue_ref = owned[thread_ts]
+        title, body = github.fetch_issue(github_token, issue_ref.repo, issue_ref.number)
+        thread = slack.fetch_thread(client, mention.channel, thread_ts, bot_id)
+        messages = [Message(text=line, is_bot=is_bot) for line, is_bot in thread]
+        reply = claude.run_turn(build_transcript(Issue(title=title, body=body), messages))
+    except Exception:
+        logging.exception("grilling turn failed for %s", thread_ts)
+        slack.post_message(client, mention.channel, TURN_FAILED_MESSAGE, thread_ts)
+        _swap_reaction(
+            client, mention.channel, mention.message_ts, WORKING_REACTION, FAILED_REACTION
+        )
+        return
     slack.post_message(client, mention.channel, reply, thread_ts)
+    _swap_reaction(client, mention.channel, mention.message_ts, WORKING_REACTION, DONE_REACTION)
