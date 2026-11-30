@@ -3,10 +3,7 @@
 import re
 import shutil
 import subprocess  # nosec B404
-import threading
-from collections import deque
 from collections.abc import Callable
-from concurrent.futures import Executor, ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import Any
 
@@ -18,7 +15,6 @@ from slack_sdk.web import SlackResponse
 from grill_bot.adapters.claude import run_turn
 
 _MENTION_RE = re.compile(r"<@[A-Z0-9]+>")
-_MAX_SEEN_EVENTS = 2000
 
 # The bot always responds to a mention (ADR-0005). These are its non-answer replies.
 OUT_OF_SESSION_MESSAGE = (
@@ -39,57 +35,15 @@ class IssueRef:
     number: int
 
 
-class _TurnState:
-    """Per-thread turn serializer: collapses concurrent mentions to at most one pending turn."""
-
-    def __init__(self) -> None:
-        self._mutex = threading.Lock()
-        self._running = False
-        self._pending = False
-
-    def try_start(self) -> bool:
-        """Mark a turn started; returns True if caller should run it, False if one is running."""
-        with self._mutex:
-            if self._running:
-                self._pending = True
-                return False
-            self._running = True
-            return True
-
-    def finish(self) -> bool:
-        """Mark a turn done; returns True if a pending turn should run next."""
-        with self._mutex:
-            if self._pending:
-                self._pending = False
-                return True
-            self._running = False
-            return False
-
-    def abort(self) -> None:
-        """Reset the state machine after an unrecoverable turn error."""
-        with self._mutex:
-            self._running = False
-            self._pending = False
+def _strip_mentions(text: str) -> str:
+    """Removes Slack mentions (`<@U…>`) and surrounding whitespace."""
+    return _MENTION_RE.sub("", text).strip()
 
 
-class _SeenEvents:
-    """Bounded FIFO dedup set for Slack event_ids (guards against Slack redeliveries)."""
-
-    def __init__(self, maxsize: int = _MAX_SEEN_EVENTS) -> None:
-        self._maxsize = maxsize
-        self._ids: set[str] = set()
-        self._queue: deque[str] = deque()
-        self._lock = threading.Lock()
-
-    def is_duplicate(self, event_id: str) -> bool:
-        with self._lock:
-            if event_id in self._ids:
-                return True
-            while len(self._queue) >= self._maxsize:
-                self._ids.discard(self._queue.popleft())
-            self._queue.append(event_id)
-            self._ids.add(event_id)
-            return False
+def post_root(client: WebClient, channel: str, text: str) -> str:
+    """Posts the opener; returns its ts (the owned thread_ts)."""
+    resp: SlackResponse = client.chat_postMessage(channel=channel, text=text)
+    return str(resp["ts"])
 
 
 def _fetch_issue_body(issue_ref: IssueRef) -> str:
@@ -150,39 +104,17 @@ def _do_turn(
     client.chat_postMessage(channel=channel, text=reply, thread_ts=thread_ts)
 
 
-def _strip_mentions(text: str) -> str:
-    """Removes Slack mentions (`<@U…>`) and surrounding whitespace."""
-    return _MENTION_RE.sub("", text).strip()
-
-
-def post_root(client: WebClient, channel: str, text: str) -> str:
-    """Posts the opener; returns its ts (the owned thread_ts)."""
-    resp: SlackResponse = client.chat_postMessage(channel=channel, text=text)
-    return str(resp["ts"])
-
-
 def _make_mention_handler(
     owned: dict[str, IssueRef],
     client: WebClient,
     bot_user_id: str,
-    executor: Executor,
 ) -> Callable[..., None]:
     """Returns an app_mention handler for owned threads.
 
-    Inside an owned thread, assembles the mapped issue + filtered thread transcript, then
-    runs a Sonnet turn off the websocket in the executor. Outside owned threads, or on
-    empty mentions, replies inline. Each event_id is processed at most once; per-thread
-    locking collapses concurrent mentions to at most one pending turn.
+    Inside an owned thread, assembles the mapped issue + filtered thread transcript, runs a
+    Sonnet turn, and posts the reply. Outside owned threads, or on empty mentions, replies
+    inline. The turn runs synchronously (one grilling at a time; concurrency is a later ticket).
     """
-    seen = _SeenEvents()
-    turn_states: dict[str, _TurnState] = {}
-    state_lock = threading.Lock()
-
-    def _get_state(thread_ts: str) -> _TurnState:
-        with state_lock:
-            if thread_ts not in turn_states:
-                turn_states[thread_ts] = _TurnState()
-            return turn_states[thread_ts]
 
     def handle_mention(event: dict[str, Any], say: Say) -> None:
         thread_ts: str | None = event.get("thread_ts")
@@ -190,29 +122,12 @@ def _make_mention_handler(
         if thread_ts is None or thread_ts not in owned:
             say(text=OUT_OF_SESSION_MESSAGE, thread_ts=reply_ts)
             return
-        event_id = str(event.get("event_id") or "")
-        if event_id and seen.is_duplicate(event_id):
-            return
         answer = _strip_mentions(str(event.get("text") or ""))
         if not answer:
             say(text=EMPTY_MENTION_MESSAGE, thread_ts=reply_ts)
             return
         channel = str(event.get("channel") or "")
-        issue_ref = owned[thread_ts]
-        state = _get_state(thread_ts)
-        if state.try_start():
-
-            def _loop() -> None:
-                while True:
-                    try:
-                        _do_turn(client, channel, thread_ts, issue_ref, bot_user_id)
-                    except Exception:
-                        state.abort()
-                        break
-                    if not state.finish():
-                        break
-
-            executor.submit(_loop)
+        _do_turn(client, channel, thread_ts, owned[thread_ts], bot_user_id)
 
     return handle_mention
 
@@ -221,6 +136,5 @@ def build_app(bot_token: str, owned: dict[str, IssueRef]) -> App:
     """Creates a Bolt App that responds to @mentions, driving owned (active-session) threads."""
     app = App(token=bot_token)
     bot_user_id = str(app.client.auth_test()["user_id"])
-    executor = ThreadPoolExecutor(max_workers=8)
-    app.event("app_mention")(_make_mention_handler(owned, app.client, bot_user_id, executor))
+    app.event("app_mention")(_make_mention_handler(owned, app.client, bot_user_id))
     return app
