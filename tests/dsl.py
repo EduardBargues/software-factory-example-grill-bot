@@ -16,9 +16,9 @@ from grill_bot.use_case_on_bot_mentioned import (
     OUT_OF_SESSION_MESSAGE,
     TURN_FAILED_MESSAGE,
     WORKING_REACTION,
+    GrillingSession,
     IssueRef,
     Mention,
-    ThreadState,
     on_bot_mentioned,
 )
 
@@ -33,7 +33,7 @@ class Scenario:
 
     def __init__(self, mocker: MockerFixture) -> None:
         self.client: MockType = mocker.MagicMock()
-        self.owned: dict[str, ThreadState] = {}
+        self.sessions: list[GrillingSession] = []
         self.post_message: MockType = mocker.patch("grill_bot.adapters.slack.post_message")
         self.resume_session: MockType = mocker.patch("grill_bot.adapters.claude.resume_session")
         self.add_reaction: MockType = mocker.patch("grill_bot.adapters.slack.add_reaction")
@@ -49,7 +49,9 @@ class _Given:
         issue: IssueRef,
         session_id: str = SESSION_ID,
     ) -> None:
-        scenario.owned[in_thread] = ThreadState(issue_ref=issue, session_id=session_id)
+        scenario.sessions.append(
+            GrillingSession(thread_ts=in_thread, issue=issue, session_id=session_id)
+        )
 
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
         scenario.resume_session.return_value = reply
@@ -67,7 +69,7 @@ class _When:
             message_ts=MESSAGE_TS,
             text=f"<@{BOT_USER_ID}>{suffix}",
         )
-        on_bot_mentioned(scenario.client, scenario.owned, BOT_USER_ID, mention)
+        on_bot_mentioned(scenario.client, scenario.sessions, mention)
 
 
 class _Then:

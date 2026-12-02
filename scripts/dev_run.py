@@ -1,8 +1,9 @@
-"""Dev runner — seed ONE grilling session and listen, so you can test a real turn locally.
+"""Dev runner — open ONE grilling session (bot speaks first) and listen, to test turns locally.
 
-Stands in for the not-yet-built polling loop (#7): it posts an opener to a channel, owns that
-thread against a GitHub issue, and starts the bot. Mention @grill-bot in the opened thread and it
-runs a real Sonnet turn over the issue + the thread. Throwaway local helper — not part of the PR.
+Stands in for the not-yet-built polling loop (#7): it fetches the issue, STARTS a Claude session
+seeded with it, posts a header + the opening questions, registers the GrillingSession, and starts
+the bot. Mention @grill-bot in the opened thread and it RESUMES that session (fast — no
+re-exploration). Throwaway local helper — not part of the PR.
 
 Env (.env): SLACK_BOT_TOKEN, SLACK_APP_TOKEN, GITHUB_TOKEN, GRILL_DEV_CHANNEL (channel id/name the
 bot was invited to). Optional: GRILL_DEV_REPO (owner/name), GRILL_DEV_ISSUE (number).
@@ -15,8 +16,15 @@ from dotenv import load_dotenv
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-from grill_bot.adapters import slack
-from grill_bot.use_case_on_bot_mentioned import IssueRef, Mention, on_bot_mentioned
+from grill_bot.adapters import claude, github, slack
+from grill_bot.use_case_on_bot_mentioned import (
+    GrillingSession,
+    Issue,
+    IssueRef,
+    Mention,
+    build_transcript,
+    on_bot_mentioned,
+)
 
 
 def main() -> None:
@@ -29,13 +37,24 @@ def main() -> None:
     number = int(os.environ.get("GRILL_DEV_ISSUE", "6"))
 
     app = App(token=bot_token)
-    bot_id = slack.bot_user_id(app.client)
+    issue_ref = IssueRef(repo=repo, number=number)
 
-    opener = f"Grilling session open for {repo}#{number} — mention me (@grill-bot) in this thread."
-    thread_ts = slack.post_message(app.client, channel, opener)
-    owned = {thread_ts: IssueRef(repo=repo, number=number)}
+    # Start the session seeded with the issue, and let the bot speak first (#7's job for real).
+    title, body = github.fetch_issue(github_token, repo, number)
+    context = (
+        f"You are grilling issue {repo}#{number} to sharpen it into a spec. "
+        "Open with your first round of questions.\n\n"
+        + build_transcript(Issue(title=title, body=body), [])
+    )
+    session_id, first_reply = claude.start_session(context)
+
+    thread_ts = slack.post_message(
+        app.client, channel, f"Grilling {repo}#{number}: {title} — mention me (@grill-bot) here."
+    )
+    slack.post_message(app.client, channel, first_reply, thread_ts)
+    sessions = [GrillingSession(thread_ts=thread_ts, issue=issue_ref, session_id=session_id)]
     print(f"Opened a session in {channel} (thread {thread_ts}) for {repo}#{number}.")
-    print("Mention the bot in that thread to run a turn.")
+    print("Mention the bot in that thread to continue the grilling.")
 
     @app.event("app_mention")
     def handle_mention(event: dict[str, Any]) -> None:
@@ -45,7 +64,7 @@ def main() -> None:
             message_ts=str(event.get("ts") or ""),
             text=str(event.get("text") or ""),
         )
-        on_bot_mentioned(app.client, github_token, owned, bot_id, mention)
+        on_bot_mentioned(app.client, sessions, mention)
 
     SocketModeHandler(app, app_token).start()  # type: ignore[no-untyped-call]
 
