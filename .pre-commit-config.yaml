@@ -60,6 +60,13 @@ repos:
         language: system
         pass_filenames: false
         files: ^(src/|pyproject\.toml$)
+      # Dead-code check (CODING_STANDARDS / retro #21): catches unused functions etc.
+      - id: vulture
+        name: dead code (vulture)
+        entry: uv run vulture
+        language: system
+        pass_filenames: false
+        files: ^(src/|tests/|scripts/|pyproject\.toml$)
       - id: mypy
         name: mypy (strict)
         entry: uv run mypy
