@@ -12,6 +12,11 @@ brake (for what no check can express). Grown and pruned via `/retro`.
 
 A structural violation of the above is a **blocking** review finding, not a deferrable nicety: surface it in the verdict so a human restructures before merge.
 
+## Domain modeling
+
+- **Code vocabulary matches [`GLOSSARY.md`](GLOSSARY.md).** One name per concept — no synonyms (don't call a grilling session "owned" in code while the glossary calls it a grilling session). Coin or rename a term in both places together.
+- **Model a real-world link as one cohesive type.** A thing that joins several systems — a grilling session spanning a Slack thread, a GitHub issue, and a Claude session — is one dataclass holding all its parts, not a dict keyed by one part with the rest scattered.
+
 ## Testing
 
 - **Tests are domain scenarios.** Assert what the bot *does* — mock the adapters (the I/O boundary) and check the behaviour. Never assert adapter mechanics, and never test an internal helper in isolation (the scenario that exercises it covers it).

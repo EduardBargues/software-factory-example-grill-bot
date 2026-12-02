@@ -21,6 +21,7 @@ dev = [
     "pre-commit>=3.8",
     "pytest-mock>=3.0",
     "import-linter>=2.0",
+    "vulture>=2.11",
 ]
 
 # Resolve from public PyPI, overriding any token-gated global index. Integrity is
@@ -52,7 +53,16 @@ select = ["E", "F", "I", "UP", "B", "SIM", "PL", "RUF", "TID"]
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "scripts"]
+
+# Dead-code check (retro #21): ruff catches unused imports/vars but not unused
+# functions/methods. Scans scripts too, so dev-helper usage (e.g. dev_run) counts.
+[tool.vulture]
+paths = ["src", "tests", "scripts"]
+min_confidence = 60
+ignore_decorators = ["@app.event"]
+# Mock attributes assigned in the test DSL (set, never read) — not real dead code.
+ignore_names = ["return_value", "side_effect"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
