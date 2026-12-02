@@ -41,3 +41,20 @@ def test_when_mentioned_with_no_answer(scenario: Scenario) -> None:
     given.an_active_grilling_session(scenario, in_thread=OWNED, issue=ISSUE_REF)
     when.the_bot_is_mentioned(scenario, in_thread=OWNED, with_answer="")
     then.the_bot_nudged_the_empty_mention(scenario, in_thread=OWNED)
+
+
+def test_when_a_turn_reply_contains_github_refs(scenario: Scenario) -> None:
+    given.an_active_grilling_session(scenario, in_thread=OWNED, issue=ISSUE_REF)
+    given.claude_will_reply(
+        scenario,
+        "See owner/repo#42 and https://github.com/owner/repo/pull/7 and src/bot.py:14.",
+    )
+    when.the_bot_is_mentioned(scenario, in_thread=OWNED, with_answer="ready")
+    then.the_bot_answered(
+        scenario,
+        "See <https://github.com/owner/repo/issues/42|owner/repo#42>"
+        " and <https://github.com/owner/repo/pull/7|owner/repo#7>"
+        " and <https://github.com/owner/repo/blob/main/src/bot.py#L14|src/bot.py:14>.",
+        in_thread=OWNED,
+        having_read=[],
+    )

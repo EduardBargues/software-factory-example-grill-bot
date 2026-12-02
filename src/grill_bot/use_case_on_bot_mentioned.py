@@ -7,6 +7,7 @@ plain function calls.
 """
 
 import logging
+import re
 from contextlib import suppress
 from dataclasses import dataclass
 
@@ -64,6 +65,33 @@ class Mention:
     text: str
 
 
+# Single-pass pattern: GitHub URL first, then bare owner/repo#N, then path:line.
+# Groups: 1=full URL, 2=repo in URL, 3=number in URL, 4=repo in bare ref, 5=number in bare ref,
+# 6=file path, 7=line number.
+_ALL_REFS_RE = re.compile(
+    r"(https://github\.com/([\w.\-]+/[\w.\-]+)/(?:issues|pull)/(\d+))"
+    r"|(?<![|/])([\w][\w.\-]*/[\w][\w.\-]*)#(\d+)"
+    r"|(?<![|<])([\w][\w./]*\.(?:py|ts|js|yaml|yml|toml|md|json)):(\d+)"
+)
+
+
+def _replace_ref(m: re.Match, repo: str) -> str:  # type: ignore[type-arg]
+    if m.group(1):
+        return f"<{m.group(1)}|{m.group(2)}#{m.group(3)}>"
+    if m.group(4):
+        return f"<{github.issue_url(m.group(4), int(m.group(5)))}|{m.group(4)}#{m.group(5)}>"
+    return f"<https://github.com/{repo}/blob/main/{m.group(6)}#L{m.group(7)}|{m.group(6)}:{m.group(7)}>"
+
+
+def linkify_github_refs(text: str, repo: str) -> str:
+    """Post-processes a turn reply to render GitHub references as Slack mrkdwn links.
+
+    Handles raw GitHub issue/PR URLs, bare owner/repo#N refs, and path:line code refs.
+    Single-pass so replacements are never re-processed.
+    """
+    return _ALL_REFS_RE.sub(lambda m: _replace_ref(m, repo), text)
+
+
 def build_transcript(issue: Issue, messages: list[Message]) -> str:
     """Builds the transcript fed to a turn: the issue (title + body) + the whole thread."""
     lines = [f"# {issue.title}", issue.body, "", "## Thread"]
@@ -109,6 +137,7 @@ def on_bot_mentioned(
         thread = slack.fetch_thread(client, mention.channel, thread_ts, bot_id)
         messages = [Message(text=line, is_bot=is_bot) for line, is_bot in thread]
         reply = claude.run_turn(build_transcript(Issue(title=title, body=body), messages))
+        reply = linkify_github_refs(reply, issue_ref.repo)
     except Exception:
         logging.exception("grilling turn failed for %s", thread_ts)
         slack.post_message(client, mention.channel, TURN_FAILED_MESSAGE, thread_ts)
