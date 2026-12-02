@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 from slack_sdk import WebClient
 
-from grill_bot.adapters import claude, github, slack
+from grill_bot.adapters import claude, slack
 
 OUT_OF_SESSION_MESSAGE = (
     "Hi! I only help inside an active grilling session, and this thread isn't one yet. "
@@ -64,8 +64,16 @@ class Mention:
     text: str
 
 
+@dataclass(frozen=True)
+class ThreadState:
+    """The state an owned thread holds: the issue being grilled and its claude session id."""
+
+    issue_ref: IssueRef
+    session_id: str
+
+
 def build_transcript(issue: Issue, messages: list[Message]) -> str:
-    """Builds the transcript fed to a turn: the issue (title + body) + the whole thread."""
+    """Builds the transcript for a session opener: the issue (title + body) + the whole thread."""
     lines = [f"# {issue.title}", issue.body, "", "## Thread"]
     for message in messages:
         speaker = "bot" if message.is_bot else "user"
@@ -82,12 +90,11 @@ def _swap_reaction(client: WebClient, channel: str, timestamp: str, old: str, ne
 
 def on_bot_mentioned(
     client: WebClient,
-    github_token: str,
-    owned: dict[str, IssueRef],
+    owned: dict[str, ThreadState],
     bot_id: str,
     mention: Mention,
 ) -> None:
-    """Runs a grilling turn for a mention in an owned thread; replies inline otherwise.
+    """Resumes the thread's claude session on a mention; replies inline if not in an owned thread.
 
     Inside an owned thread the human's message gets a `working` reaction while the turn runs,
     then `done` on success or `failed` on error — so a slow or broken turn is never silent.
@@ -104,11 +111,7 @@ def on_bot_mentioned(
 
     slack.add_reaction(client, mention.channel, mention.message_ts, WORKING_REACTION)
     try:
-        issue_ref = owned[thread_ts]
-        title, body = github.fetch_issue(github_token, issue_ref.repo, issue_ref.number)
-        thread = slack.fetch_thread(client, mention.channel, thread_ts, bot_id)
-        messages = [Message(text=line, is_bot=is_bot) for line, is_bot in thread]
-        reply = claude.run_turn(build_transcript(Issue(title=title, body=body), messages))
+        reply = claude.resume_session(owned[thread_ts].session_id, answer)
     except Exception:
         logging.exception("grilling turn failed for %s", thread_ts)
         slack.post_message(client, mention.channel, TURN_FAILED_MESSAGE, thread_ts)

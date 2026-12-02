@@ -18,16 +18,15 @@ from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
 from grill_bot.adapters import slack
-from grill_bot.use_case_on_bot_mentioned import IssueRef, Mention, on_bot_mentioned
+from grill_bot.use_case_on_bot_mentioned import Mention, ThreadState, on_bot_mentioned
 
 
 def main() -> None:
     load_dotenv(override=False)  # no-op in a container; injected env vars take precedence
     bot_token = os.environ["SLACK_BOT_TOKEN"]
     app_token = os.environ["SLACK_APP_TOKEN"]
-    github_token = os.environ["GITHUB_TOKEN"]
 
-    owned: dict[str, IssueRef] = {}  # populated per session by the polling loop (ticket 07)
+    owned: dict[str, ThreadState] = {}  # populated per session by the polling loop (ticket 07)
     app = App(token=bot_token)
     bot_id = slack.bot_user_id(app.client)
 
@@ -39,7 +38,7 @@ def main() -> None:
             message_ts=str(event.get("ts") or ""),
             text=str(event.get("text") or ""),
         )
-        on_bot_mentioned(app.client, github_token, owned, bot_id, mention)
+        on_bot_mentioned(app.client, owned, bot_id, mention)
 
     SocketModeHandler(app, app_token).start()  # type: ignore[no-untyped-call]
 

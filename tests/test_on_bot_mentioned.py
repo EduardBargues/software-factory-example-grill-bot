@@ -1,5 +1,5 @@
 from grill_bot.use_case_on_bot_mentioned import IssueRef
-from tests.dsl import Scenario, given, then, when
+from tests.dsl import SESSION_ID, Scenario, given, then, when
 
 OWNED = "123.456"
 OTHER = "999.999"
@@ -11,8 +11,7 @@ def test_when_mentioned_in_an_owned_thread(scenario: Scenario) -> None:
         scenario,
         in_thread=OWNED,
         issue=ISSUE_REF,
-        content=("Ship the bot", "We need a grill bot."),
-        thread=[("Session started", True), ("use sockets", False)],
+        session_id=SESSION_ID,
     )
     given.claude_will_reply(scenario, "What problem does this solve?")
     when.the_bot_is_mentioned(scenario, in_thread=OWNED, with_answer="ready")
@@ -20,7 +19,8 @@ def test_when_mentioned_in_an_owned_thread(scenario: Scenario) -> None:
         scenario,
         "What problem does this solve?",
         in_thread=OWNED,
-        having_read=["Ship the bot", "use sockets"],
+        with_session_id=SESSION_ID,
+        with_answer="ready",
     )
 
 
