@@ -38,19 +38,20 @@ def main() -> None:
 
     app = App(token=bot_token)
     issue_ref = IssueRef(repo=repo, number=number)
-
-    # Start the session seeded with the issue, and let the bot speak first (#7's job for real).
     title, body = github.fetch_issue(github_token, repo, number)
+
+    # Initiate the thread first (issue linked), THEN start the session and grill — so the thread
+    # opens right away and the first questions follow once the turn is ready (#7's flow for real).
+    issue_url = f"https://github.com/{repo}/issues/{number}"
+    thread_ts = slack.post_message(
+        app.client, channel, f"Grilling <{issue_url}|{repo}#{number}>: {title} — mention me here."
+    )
     context = (
         f"You are grilling issue {repo}#{number} to sharpen it into a spec. "
         "Open with your first round of questions.\n\n"
         + build_transcript(Issue(title=title, body=body), [])
     )
     session_id, first_reply = claude.start_session(context)
-
-    thread_ts = slack.post_message(
-        app.client, channel, f"Grilling {repo}#{number}: {title} — mention me (@grill-bot) here."
-    )
     slack.post_message(app.client, channel, first_reply, thread_ts)
     sessions = [GrillingSession(thread_ts=thread_ts, issue=issue_ref, session_id=session_id)]
     print(f"Opened a session in {channel} (thread {thread_ts}) for {repo}#{number}.")
