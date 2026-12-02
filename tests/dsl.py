@@ -7,8 +7,6 @@ what it read, how it reacts). Conditions that always hold together live under on
 role: given → future, when → present, then → past.
 """
 
-from collections.abc import Sequence
-
 from pytest_mock import MockerFixture, MockType
 
 from grill_bot.use_case_on_bot_mentioned import (
@@ -18,6 +16,7 @@ from grill_bot.use_case_on_bot_mentioned import (
     OUT_OF_SESSION_MESSAGE,
     TURN_FAILED_MESSAGE,
     WORKING_REACTION,
+    GrillingSession,
     IssueRef,
     Mention,
     on_bot_mentioned,
@@ -25,8 +24,8 @@ from grill_bot.use_case_on_bot_mentioned import (
 
 BOT_USER_ID = "UBOT123"
 CHANNEL = "C_TEST"
-GH_TOKEN = "test-token"
 MESSAGE_TS = "msg.001"  # the human's @mention message (what the bot reacts to)
+SESSION_ID = "sess-test-abc"
 
 
 class Scenario:
@@ -34,11 +33,9 @@ class Scenario:
 
     def __init__(self, mocker: MockerFixture) -> None:
         self.client: MockType = mocker.MagicMock()
-        self.owned: dict[str, IssueRef] = {}
+        self.sessions: list[GrillingSession] = []
         self.post_message: MockType = mocker.patch("grill_bot.adapters.slack.post_message")
-        self.run_turn: MockType = mocker.patch("grill_bot.adapters.claude.run_turn")
-        self.fetch_issue: MockType = mocker.patch("grill_bot.adapters.github.fetch_issue")
-        self.fetch_thread: MockType = mocker.patch("grill_bot.adapters.slack.fetch_thread")
+        self.resume_session: MockType = mocker.patch("grill_bot.adapters.claude.resume_session")
         self.add_reaction: MockType = mocker.patch("grill_bot.adapters.slack.add_reaction")
         self.remove_reaction: MockType = mocker.patch("grill_bot.adapters.slack.remove_reaction")
 
@@ -50,18 +47,17 @@ class _Given:
         *,
         in_thread: str,
         issue: IssueRef,
-        content: tuple[str, str] = ("Ship the bot", "We need a grill bot."),
-        thread: Sequence[tuple[str, bool]] = (("Session started", True),),
+        session_id: str = SESSION_ID,
     ) -> None:
-        scenario.owned[in_thread] = issue
-        scenario.fetch_issue.return_value = content
-        scenario.fetch_thread.return_value = list(thread)
+        scenario.sessions.append(
+            GrillingSession(thread_ts=in_thread, issue=issue, session_id=session_id)
+        )
 
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
-        scenario.run_turn.return_value = reply
+        scenario.resume_session.return_value = reply
 
     def claude_will_fail(self, scenario: Scenario) -> None:
-        scenario.run_turn.side_effect = RuntimeError("claude turn failed")
+        scenario.resume_session.side_effect = RuntimeError("claude turn failed")
 
 
 class _When:
@@ -73,18 +69,21 @@ class _When:
             message_ts=MESSAGE_TS,
             text=f"<@{BOT_USER_ID}>{suffix}",
         )
-        on_bot_mentioned(scenario.client, GH_TOKEN, scenario.owned, BOT_USER_ID, mention)
+        on_bot_mentioned(scenario.client, scenario.sessions, mention)
 
 
 class _Then:
     def the_bot_answered(
-        self, scenario: Scenario, reply: str, *, in_thread: str, having_read: list[str]
+        self,
+        scenario: Scenario,
+        reply: str,
+        *,
+        in_thread: str,
+        with_session_id: str,
+        with_answer: str,
     ) -> None:
         scenario.post_message.assert_called_once_with(scenario.client, CHANNEL, reply, in_thread)
-        scenario.run_turn.assert_called_once()
-        transcript = scenario.run_turn.call_args.args[0]
-        for fragment in having_read:
-            assert fragment in transcript
+        scenario.resume_session.assert_called_once_with(with_session_id, with_answer)
         scenario.add_reaction.assert_any_call(
             scenario.client, CHANNEL, MESSAGE_TS, WORKING_REACTION
         )
@@ -94,7 +93,7 @@ class _Then:
         scenario.post_message.assert_called_once_with(
             scenario.client, CHANNEL, TURN_FAILED_MESSAGE, in_thread
         )
-        scenario.run_turn.assert_called_once()
+        scenario.resume_session.assert_called_once()
         scenario.add_reaction.assert_any_call(
             scenario.client, CHANNEL, MESSAGE_TS, WORKING_REACTION
         )
@@ -106,13 +105,13 @@ class _Then:
         scenario.post_message.assert_called_once_with(
             scenario.client, CHANNEL, OUT_OF_SESSION_MESSAGE, in_thread
         )
-        scenario.run_turn.assert_not_called()
+        scenario.resume_session.assert_not_called()
 
     def the_bot_nudged_the_empty_mention(self, scenario: Scenario, *, in_thread: str) -> None:
         scenario.post_message.assert_called_once_with(
             scenario.client, CHANNEL, NUDGE_MESSAGE, in_thread
         )
-        scenario.run_turn.assert_not_called()
+        scenario.resume_session.assert_not_called()
 
 
 given = _Given()
