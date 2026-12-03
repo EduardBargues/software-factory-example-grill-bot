@@ -17,3 +17,8 @@ rules:
     ignore:
       - auto-label.yml
       - morning-rebase.yml
+  artipacked:
+    # coverage-ratchet pushes the bumped baseline back to main, so it must keep its
+    # checkout credentials. It uploads no artifacts, so there is nothing to leak.
+    ignore:
+      - coverage-ratchet.yml
