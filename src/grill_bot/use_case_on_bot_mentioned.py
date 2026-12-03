@@ -14,6 +14,8 @@ from slack_sdk import WebClient
 
 from grill_bot.adapters import claude, slack
 
+logger = logging.getLogger(__name__)
+
 OUT_OF_SESSION_MESSAGE = (
     "Hi! I only help inside an active grilling session, and this thread isn't one yet. "
     "A session starts from a `needs-a-human` issue — mention me there once it's running."
@@ -119,7 +121,7 @@ def on_bot_mentioned(
     try:
         reply = claude.resume_session(session.session_id, answer)
     except Exception:
-        logging.exception("grilling turn failed for %s", session.thread_ts)
+        logger.exception("grilling turn failed for %s", session.thread_ts)
         slack.post_message(client, mention.channel, TURN_FAILED_MESSAGE, session.thread_ts)
         _swap_reaction(
             client, mention.channel, mention.message_ts, WORKING_REACTION, FAILED_REACTION

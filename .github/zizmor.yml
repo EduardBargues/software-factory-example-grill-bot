@@ -1,0 +1,19 @@
+# zizmor configuration — security audit of the GitHub Actions workflows.
+# Only DELIBERATE, architectural findings are suppressed here, each with a reason.
+# Genuine findings are fixed in the workflows, not ignored.
+rules:
+  unpinned-uses:
+    config:
+      # The hub is pinned by a *moving-major* tag (@v0) on purpose: child repos track
+      # the hub's v0 and compatible fixes move the tag (home-repo ADR-0001/0002). That
+      # is the intended distribution mechanism, so allow a ref (tag) pin for the hub
+      # only; everything else must still be hash-pinned.
+      policies:
+        "EduardBargues/software-factory-example-home-repo/*": ref-pin
+        "*": hash-pin
+  secrets-inherit:
+    # These callers invoke the hub's reusable workflows, which run the shared factory
+    # logic and need the caller's secrets; `secrets: inherit` is the intended wiring.
+    ignore:
+      - auto-label.yml
+      - morning-rebase.yml
