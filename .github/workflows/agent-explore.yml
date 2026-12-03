@@ -103,6 +103,9 @@ jobs:
             printf '## Body\n%s\n' "$ISSUE_BODY"
           } > .factory/ticket.md
 
+      # The verdict rubric below is the explore gate's enforcement of the ticket-quality
+      # standard (hub docs/factory/ticket-quality.md). The run can't read that hub doc, so
+      # the bar is cached inline here — keep the two in sync when either changes.
       - name: Explore
         id: explore
         uses: EduardBargues/software-factory-example-home-repo/.github/actions/run-agent@v0
@@ -133,13 +136,17 @@ jobs:
                multiple behaviours (the title has "and"/"+"), spans several layers for separate
                reasons, or mixes a robustness/scale concern (concurrency, dedup, caching, timeouts,
                retries) with the core behaviour — simplest-first, that layer is a follow-up ticket.
-            6. **Risks / open questions** — anything a human should resolve first. If the ticket is
+            6. **Readiness** — is the ticket well-formed enough to implement (the ticket-quality
+               standard): a clear user-facing *what to build*, verifiable acceptance criteria,
+               out-of-scope named, domain language, no stale file paths? A thin, ambiguous, or
+               underspecified ticket is NOT ready — it needs a human to grill it into shape, not a guess.
+            7. **Risks / open questions** — anything a human should resolve first. If the ticket is
                too big, propose how to split it into smaller tickets with blocking edges.
 
             Then end with EXACTLY ONE final line — plain text, NOT wrapped in backticks or any
             code formatting (a label parser reads it) — one of:
-            VERDICT: easy-call — well-scoped, ONE small PR, low-risk, two-way door; ready to implement.
-            VERDICT: needs-a-human — judgment, ambiguity, security sensitivity, OR too big (propose a split in Risks).
+            VERDICT: easy-call — well-scoped, well-formed, ONE small PR, low-risk, two-way door; ready to implement.
+            VERDICT: needs-a-human — judgment, ambiguity, security sensitivity, underspecified (not well-formed), OR too big (propose a split in Risks).
             VERDICT: blocked — missing info or a hard blocker; say what is needed.
 
             Do not output secrets, tokens, or anything that looks sensitive.
