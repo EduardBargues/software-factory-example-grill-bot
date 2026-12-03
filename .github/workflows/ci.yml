@@ -26,6 +26,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0 # full history so secret scanning can see all commits
+          persist-credentials: false # brakes only read; no push needs git creds
 
       - name: Install uv
         uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e # v6
@@ -35,5 +36,16 @@ jobs:
       - name: Sync dependencies
         run: uv sync --locked
 
-      - name: Run all brakes
-        run: uv run pre-commit run --all-files --show-diff-on-failure
+      # Run BOTH hook stages: `--all-files` alone runs only the pre-commit stage, so
+      # the push-stage brakes (mypy, pytest, diff-cover, pip-audit) must be run
+      # explicitly or they'd never gate a PR. See .pre-commit-config.yaml timing policy.
+      - name: Run all brakes (commit stage)
+        run: uv run pre-commit run --all-files --hook-stage pre-commit --show-diff-on-failure
+
+      # SKIP the coverage-baseline ratchet: it edits pyproject.toml, and CI must never
+      # modify the repo. CI only enforces the gates (pytest fail_under floor + diff-cover
+      # patch bar); the baseline is ratcheted locally (pre-push) and rides the PR.
+      - name: Run all brakes (push stage)
+        env:
+          SKIP: coverage-baseline
+        run: uv run pre-commit run --all-files --hook-stage pre-push --show-diff-on-failure

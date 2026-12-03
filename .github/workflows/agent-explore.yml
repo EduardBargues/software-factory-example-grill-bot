@@ -9,14 +9,13 @@ on:
   issues:
     types: [labeled]
 
-# Least privilege: read the code, write the verdict comment, and mint a GitHub
-# OIDC token (id-token) that the harness exchanges for short-lived Claude access
-# via Workload Identity Federation. No FACTORY_PAT — explore triggers nothing
-# downstream, so it never needs it.
+# Least privilege (zizmor: excessive-permissions): the workflow default is read-only;
+# only the `explore` job widens to write the verdict comment (issues) and mint a GitHub
+# OIDC token (id-token) exchanged for short-lived Claude access via Workload Identity
+# Federation. The `gate` job keeps the read-only default. No FACTORY_PAT in the
+# GITHUB_TOKEN — explore triggers nothing downstream via it.
 permissions:
   contents: read
-  issues: write
-  id-token: write
 
 concurrency:
   group: agent-explore-${{ github.event.issue.number }}
@@ -76,10 +75,15 @@ jobs:
     if: needs.gate.outputs.proceed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read # checkout
+      issues: write # post the verdict comment
+      id-token: write # OIDC → short-lived Claude access via WIF
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
+          persist-credentials: false # explore never pushes; gh uses its own token
 
       # Bring the shared skills from the home repo into the working tree (ADR-0002).
       - uses: EduardBargues/software-factory-example-home-repo/.github/actions/load-shared-skills@v0

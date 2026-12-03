@@ -1,6 +1,15 @@
 # The factory's first brake: deterministic + security checks.
 # The agent commits through these and must never use --no-verify, and must never
 # edit this file or .github/ workflows (see docs/factory/SPEC.md stories 14-15).
+#
+# Hook timing policy: fast checks (<5s) run at *commit* for tight feedback; the
+# slow/scaling ones (mypy, pytest+coverage, diff-cover, pip-audit) run at *push*
+# via `stages: [pre-push]`. `pre-commit install` reads default_install_hook_types
+# below to wire both git hooks. CI runs BOTH stages (see ci.yml), so nothing a
+# push-stage hook catches can slip through there.
+default_install_hook_types: [pre-commit, pre-push]
+default_stages: [pre-commit]
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -8,6 +17,8 @@ repos:
       - id: trailing-whitespace
       - id: end-of-file-fixer
       - id: check-yaml
+      - id: check-toml
+      - id: check-json
       - id: check-added-large-files
       - id: check-merge-conflict
       - id: detect-private-key
@@ -36,6 +47,24 @@ repos:
     rev: v1.7.12
     hooks:
       - id: actionlint
+
+  # Security audit of the workflows themselves (actionlint only checks syntax):
+  # template injection, excessive permissions, dangerous checkout, credential leaks.
+  # Deliberate @v0 / secrets:inherit findings are configured in .github/zizmor.yml.
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.33.1
+    hooks:
+      - id: zizmor
+        args: [--offline]
+
+  # Lints standalone shell scripts (actionlint only shellchecks workflow run: blocks).
+  # severity=warning: block on real bugs (e.g. SC1087), not advisory info such as the
+  # wizard library's intentionally-unused helpers (SC2329).
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1
+    hooks:
+      - id: shellcheck
+        args: [--severity=warning]
 
   # Local hooks run in the project's uv environment so they see real dependencies.
   - repo: local
@@ -67,12 +96,15 @@ repos:
         language: system
         pass_filenames: false
         files: ^(src/|tests/|scripts/|pyproject\.toml$)
+      # --- Slow / scaling brakes: run at *push*, not every commit (timing policy at
+      # top of file). CI runs these via `--hook-stage pre-push` so they still gate PRs.
       - id: mypy
         name: mypy (strict)
         entry: uv run mypy
         language: system
         types: [python]
         pass_filenames: false
+        stages: [pre-push]
       - id: pytest
         name: pytest (+coverage)
         entry: uv run pytest
@@ -80,9 +112,32 @@ repos:
         types: [python]
         pass_filenames: false
         always_run: true
+        stages: [pre-push]
+      # Patch-coverage ratchet: every changed executable line must be covered.
+      # Reads coverage.xml (written by the pytest hook) and diffs against origin/main;
+      # CI checks out full history (fetch-depth: 0) so the base ref is present.
+      - id: diff-cover
+        name: diff-cover (90% patch coverage vs origin/main)
+        entry: uv run diff-cover coverage.xml --compare-branch=origin/main --fail-under=90
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
+      # Coverage ratchet — LOCAL only (CI skips it via SKIP=coverage-baseline, so CI
+      # never edits files). Raises the fail_under baseline when overall coverage
+      # improves; the bump rides the PR, so only a merge updates main. A drop below the
+      # baseline is caught by the pytest fail_under gate above, not here.
+      - id: coverage-baseline
+        name: coverage baseline (ratchet fail_under up)
+        entry: bash scripts/bump_coverage_baseline.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
       - id: pip-audit
         name: pip-audit (dependency CVEs)
         entry: uv run pip-audit
         language: system
         pass_filenames: false
         always_run: true
+        stages: [pre-push]
