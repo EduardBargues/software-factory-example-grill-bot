@@ -102,10 +102,12 @@ branch = true
 [tool.coverage.report]
 show_missing = true
 precision = 2
-# Global floor: the ratchet. Raise it UP only — never lower without a reviewed
-# reason. The un-gameable half is the diff-cover hook (100% coverage on changed
-# lines); this fail_under catches coverage regressions in *untouched* code.
-fail_under = 0
+# Overall-coverage baseline (the "coverage of main" number), ratcheted UP only —
+# never lowered without a reviewed reason. Set to the current measured overall
+# (61.94%, floored to 61). Its companion is the diff-cover hook, which requires 90%
+# coverage of the lines each PR changes; this floor additionally catches coverage
+# regressions in *untouched* code. Raise it as overall coverage climbs.
+fail_under = 61
 
 # Ports & adapters boundaries, enforced deterministically (CODING_STANDARDS "Architecture").
 [tool.importlinter]

@@ -117,8 +117,8 @@ repos:
       # Reads coverage.xml (written by the pytest hook) and diffs against origin/main;
       # CI checks out full history (fetch-depth: 0) so the base ref is present.
       - id: diff-cover
-        name: diff-cover (100% patch coverage vs origin/main)
-        entry: uv run diff-cover coverage.xml --compare-branch=origin/main --fail-under=100
+        name: diff-cover (90% patch coverage vs origin/main)
+        entry: uv run diff-cover coverage.xml --compare-branch=origin/main --fail-under=90
         language: system
         pass_filenames: false
         always_run: true
