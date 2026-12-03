@@ -123,6 +123,17 @@ repos:
         pass_filenames: false
         always_run: true
         stages: [pre-push]
+      # Coverage ratchet — LOCAL only (CI skips it via SKIP=coverage-baseline, so CI
+      # never edits files). Raises the fail_under baseline when overall coverage
+      # improves; the bump rides the PR, so only a merge updates main. A drop below the
+      # baseline is caught by the pytest fail_under gate above, not here.
+      - id: coverage-baseline
+        name: coverage baseline (ratchet fail_under up)
+        entry: bash scripts/bump_coverage_baseline.sh
+        language: system
+        pass_filenames: false
+        always_run: true
+        stages: [pre-push]
       - id: pip-audit
         name: pip-audit (dependency CVEs)
         entry: uv run pip-audit

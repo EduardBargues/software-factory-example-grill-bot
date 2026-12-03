@@ -42,5 +42,10 @@ jobs:
       - name: Run all brakes (commit stage)
         run: uv run pre-commit run --all-files --hook-stage pre-commit --show-diff-on-failure
 
+      # SKIP the coverage-baseline ratchet: it edits pyproject.toml, and CI must never
+      # modify the repo. CI only enforces the gates (pytest fail_under floor + diff-cover
+      # patch bar); the baseline is ratcheted locally (pre-push) and rides the PR.
       - name: Run all brakes (push stage)
+        env:
+          SKIP: coverage-baseline
         run: uv run pre-commit run --all-files --hook-stage pre-push --show-diff-on-failure
