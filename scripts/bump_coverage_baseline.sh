@@ -1,17 +1,24 @@
 #!/usr/bin/env bash
 #
-# Coverage ratchet (local pre-push). After the pytest hook has run, this raises the
+# Coverage ratchet (local commit hook). After the pytest hook has run, this raises the
 # committed overall-coverage baseline (fail_under in pyproject.toml) when coverage has
 # improved — so the bump travels through the PR and a merge is the only thing that
-# updates main. It never runs in CI (the brakes workflow skips it): CI only enforces
-# the floor (pytest fail_under) and patch coverage (diff-cover), it never edits files.
+# updates main.
 #
 # Behaviour:
-#   - coverage improved beyond the baseline -> rewrite fail_under and exit non-zero,
-#     so the push is blocked once; commit the bumped pyproject.toml and push again.
-#   - coverage unchanged/at the baseline    -> no-op, exit 0.
+#   - in CI (CI=true)                        -> no-op (CI must never modify the repo).
+#   - coverage improved beyond the baseline  -> rewrite fail_under and exit non-zero,
+#     so the commit is blocked once; re-stage the bumped pyproject.toml and commit again.
+#   - coverage unchanged/at the baseline     -> no-op, exit 0.
 # Regressions below the baseline are caught by the pytest fail_under gate, not here.
 set -euo pipefail
+
+# Never ratchet in CI. The baseline is raised by human commits; CI (the brakes job,
+# agent-implement, agent-review) must never modify the repo. GitHub Actions — and
+# essentially every CI — sets CI=true, so this no-ops there while still running locally.
+if [ -n "${CI:-}" ]; then
+  exit 0
+fi
 
 # Need the coverage data the pytest hook just wrote; if it's absent, there's nothing
 # to measure (don't guess).

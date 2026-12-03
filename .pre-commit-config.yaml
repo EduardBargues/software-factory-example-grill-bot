@@ -2,14 +2,9 @@
 # The agent commits through these and must never use --no-verify, and must never
 # edit this file or .github/ workflows (see docs/factory/SPEC.md stories 14-15).
 #
-# Hook timing policy: fast checks (<5s) run at *commit* for tight feedback; the
-# slow/scaling ones (mypy, pytest+coverage, diff-cover, pip-audit) run at *push*
-# via `stages: [pre-push]`. `pre-commit install` reads default_install_hook_types
-# below to wire both git hooks. CI runs BOTH stages (see ci.yml), so nothing a
-# push-stage hook catches can slip through there.
-default_install_hook_types: [pre-commit, pre-push]
-default_stages: [pre-commit]
-
+# All brakes run at commit (one stage), so a `git commit` gives full feedback — this
+# matters for the agent, which commits but does not push. (A commit/push split for
+# faster local commits is a possible later optimisation; revisit once commit time bites.)
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
@@ -96,15 +91,12 @@ repos:
         language: system
         pass_filenames: false
         files: ^(src/|tests/|scripts/|pyproject\.toml$)
-      # --- Slow / scaling brakes: run at *push*, not every commit (timing policy at
-      # top of file). CI runs these via `--hook-stage pre-push` so they still gate PRs.
       - id: mypy
         name: mypy (strict)
         entry: uv run mypy
         language: system
         types: [python]
         pass_filenames: false
-        stages: [pre-push]
       - id: pytest
         name: pytest (+coverage)
         entry: uv run pytest
@@ -112,32 +104,28 @@ repos:
         types: [python]
         pass_filenames: false
         always_run: true
-        stages: [pre-push]
-      # Patch-coverage ratchet: every changed executable line must be covered.
-      # Reads coverage.xml (written by the pytest hook) and diffs against origin/main;
-      # CI checks out full history (fetch-depth: 0) so the base ref is present.
+      # Patch-coverage gate: 90% of the lines a change touches must be covered.
+      # Reads coverage.xml (written by the pytest hook) and diffs against origin/main,
+      # so a full-history checkout (fetch-depth: 0) is required wherever this runs.
       - id: diff-cover
         name: diff-cover (90% patch coverage vs origin/main)
         entry: uv run diff-cover coverage.xml --compare-branch=origin/main --fail-under=90
         language: system
         pass_filenames: false
         always_run: true
-        stages: [pre-push]
-      # Coverage ratchet — LOCAL only (CI skips it via SKIP=coverage-baseline, so CI
-      # never edits files). Raises the fail_under baseline when overall coverage
-      # improves; the bump rides the PR, so only a merge updates main. A drop below the
-      # baseline is caught by the pytest fail_under gate above, not here.
+      # Coverage ratchet — raises the fail_under baseline when overall coverage improves,
+      # so the bump rides the PR and only a merge updates main. No-ops under CI=true (the
+      # script guards on it), so it never edits files in CI / agent-implement / review;
+      # a drop below the baseline is caught by the pytest fail_under gate, not here.
       - id: coverage-baseline
         name: coverage baseline (ratchet fail_under up)
         entry: bash scripts/bump_coverage_baseline.sh
         language: system
         pass_filenames: false
         always_run: true
-        stages: [pre-push]
       - id: pip-audit
         name: pip-audit (dependency CVEs)
         entry: uv run pip-audit
         language: system
         pass_filenames: false
         always_run: true
-        stages: [pre-push]
