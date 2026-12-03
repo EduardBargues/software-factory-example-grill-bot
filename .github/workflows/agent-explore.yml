@@ -132,10 +132,13 @@ jobs:
             2. **Where** — files and line ranges a change would most likely touch (`path:line`).
             3. **Blast radius** — small / medium / large, with one line of why.
             4. **Door** — two-way (reversible) or one-way (hard to reverse), with one line of why.
-            5. **Size** — is this ONE behaviour, one seam, one PR? It is TOO BIG if it bundles
-               multiple behaviours (the title has "and"/"+"), spans several layers for separate
-               reasons, or mixes a robustness/scale concern (concurrency, dedup, caching, timeouts,
-               retries) with the core behaviour — simplest-first, that layer is a follow-up ticket.
+            5. **Size** — state the behaviour as ONE user-facing verb. FIRST propose the smallest
+               sensible split; rate it one PR only if every piece would be too trivial to stand
+               alone. TOO BIG signals: a sequence in the title or what-to-build ("and", "+", "→",
+               "then", "/", verbs joined by commas); it stands up a new long-lived mechanism (thread,
+               daemon, scheduler, queue) AND uses it; it spans several layers for separate reasons;
+               or it mixes a robustness/scale concern (concurrency, dedup, retries) with the core
+               behaviour. When too big, propose the split in Risks with blocking edges.
             6. **Readiness** — is the ticket well-formed enough to implement (the ticket-quality
                standard): a clear user-facing *what to build*, verifiable acceptance criteria,
                out-of-scope named, domain language, no stale file paths? A thin, ambiguous, or
