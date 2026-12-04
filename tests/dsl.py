@@ -17,6 +17,7 @@ from pytest_mock import MockerFixture, MockType
 from grill_bot.config import GrillConfig
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
+from grill_bot.models.git import CloneUrl
 from grill_bot.models.github import IssueRef, Label
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, Reaction, SlackThread, ThreadTs
 from grill_bot.use_cases.on_bot_mentioned import (
@@ -35,6 +36,7 @@ SESSION_ID = "sess-test-abc"
 GITHUB_TOKEN = "ghp-test"
 OPENER_TS = "opener.ts.001"  # ts of the opener header the bot posts to start a session
 _WORKDIR = Path("/tmp/grill-test")  # turn-test sessions never touch the fs via workdir
+HUB_URL = CloneUrl("https://github.com/owner/hub.git")  # mocked; the fake clone lays down skills
 
 
 @dataclass(frozen=True)
@@ -54,6 +56,17 @@ class _FakeRepo:
 
     def get_issues(self, **_kwargs: object) -> list[_FakeIssue]:
         return self.issues
+
+
+def _fake_git_clone(cmd: list[str], **_kwargs: object) -> None:
+    """Stands in for `git clone`: lays down a minimal tree so copy_tree has real files to copy."""
+    into = Path(cmd[-1])
+    if into.name == "hub":
+        skills = into / ".claude" / "skills" / "grilling"
+        skills.mkdir(parents=True)
+        (skills / "SKILL.md").write_text("# grilling")
+    else:
+        into.mkdir(parents=True, exist_ok=True)
 
 
 class Scenario:
@@ -83,6 +96,9 @@ class Scenario:
         self.github.return_value.get_repo.return_value.get_issue.return_value = self.grilled_issue
         # post_message returns the posted message's ts; the opener uses the first as the thread id.
         self.client.chat_postMessage.return_value = {"ts": OPENER_TS}
+        # Git: the adapter shells out to `git` — mock the subprocess; the fake lays down files.
+        self.git_run: MockType = mocker.patch("grill_bot.adapters.git.run")
+        self.git_run.side_effect = _fake_git_clone
 
 
 class _Given:
@@ -144,7 +160,9 @@ class _When:
     def the_escalation_is_opened(
         self, scenario: Scenario, *, issue: IssueRef, default_channel: str, workdir_base: Path
     ) -> None:
-        config = GrillConfig(default_channel=ChannelId(default_channel), workdir_base=workdir_base)
+        config = GrillConfig(
+            default_channel=ChannelId(default_channel), workdir_base=workdir_base, hub_url=HUB_URL
+        )
         open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
 
 
@@ -221,6 +239,8 @@ class _Then:
         assert meta["issue"]["number"] == for_issue.number
         assert meta["claude_session"]["id"] == SESSION_ID
         assert meta["slack_thread"]["thread_ts"] == OPENER_TS
+        assert (opened.workdir / ".claude" / "skills" / "grilling").exists()
+        assert (opened.workdir / "repo").exists()
         scenario.grilled_issue.remove_from_labels.assert_called_once_with(Label.GRILL)
         scenario.grilled_issue.add_to_labels.assert_called_once_with(Label.ACTIVE)
 

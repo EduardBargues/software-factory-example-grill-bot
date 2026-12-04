@@ -126,6 +126,7 @@ modules = [
     "grill_bot.adapters.github",
     "grill_bot.adapters.claude",
     "grill_bot.adapters.file_system",
+    "grill_bot.adapters.git",
 ]
 
 [[tool.importlinter.contracts]]
@@ -135,6 +136,7 @@ modules = [
     "grill_bot.models.slack",
     "grill_bot.models.github",
     "grill_bot.models.claude",
+    "grill_bot.models.git",
 ]
 
 [[tool.importlinter.contracts]]

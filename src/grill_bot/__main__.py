@@ -12,6 +12,7 @@ now that the opener writes it, so a per-thread lock is still owed (#18). In a co
 `.env`, so `load_dotenv` is a no-op and injected env vars win.
 """
 
+import json
 import logging
 import os
 import threading
@@ -26,6 +27,7 @@ from slack_sdk import WebClient
 
 from grill_bot.config import GrillConfig
 from grill_bot.models.domain import GrillingSession
+from grill_bot.models.git import CloneUrl
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, ThreadTs
 from grill_bot.use_cases.on_bot_mentioned import on_bot_mentioned
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
@@ -66,11 +68,13 @@ def main() -> None:
         for r in os.environ.get("GRILL_REPOS", _DEFAULT_GRILL_REPOS).split(",")
         if r.strip()
     ]
+    hub_repo = json.loads(Path("skills-lock.json").read_text())["homeRepo"]["repo"]
     config = GrillConfig(
         default_channel=ChannelId(os.environ["GRILL_DEFAULT_CHANNEL"]),
         workdir_base=Path(
             os.environ.get("GRILL_WORKDIR", str(Path.home() / ".grill-bot" / "sessions"))
         ),
+        hub_url=CloneUrl(f"https://github.com/{hub_repo}.git"),
     )
 
     sessions: list[GrillingSession] = []  # populated per session by the opener

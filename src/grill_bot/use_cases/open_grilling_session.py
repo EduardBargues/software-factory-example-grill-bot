@@ -10,9 +10,10 @@ import re
 
 from slack_sdk import WebClient
 
-from grill_bot.adapters import claude, file_system, github, slack
+from grill_bot.adapters import claude, file_system, git, github, slack
 from grill_bot.config import GrillConfig
 from grill_bot.models.domain import GrillingSession
+from grill_bot.models.git import CloneUrl
 from grill_bot.models.github import IssueRef, Label
 from grill_bot.models.slack import ChannelId, SlackThread, ThreadTs
 
@@ -53,6 +54,9 @@ def open_grilling_session(
     thread_ts = ThreadTs(slack.post_message(client, channel, opener))
     workdir = config.workdir_base / thread_ts
     file_system.ensure_dir(workdir)
+    git.clone(config.hub_url, workdir / "hub")
+    file_system.copy_tree(workdir / "hub" / ".claude" / "skills", workdir / ".claude" / "skills")
+    git.clone(CloneUrl(f"https://github.com/{issue.repo}.git"), workdir / "repo")
     context = f"# {details.title}\n\n{details.body}"
     turn = claude.start_session(context)
     slack.post_message(client, channel, turn.reply, thread_ts)

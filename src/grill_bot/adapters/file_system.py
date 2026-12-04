@@ -5,12 +5,18 @@ adapter never sees another technology's model (one tech per adapter). See CODING
 """
 
 import json
+import shutil
 from pathlib import Path
 
 
 def ensure_dir(path: Path) -> None:
     """Creates `path` (and any parents) if it does not already exist."""
     path.mkdir(parents=True, exist_ok=True)
+
+
+def copy_tree(src: Path, dst: Path) -> None:
+    """Recursively copies the `src` directory tree to `dst` (which must not yet exist)."""
+    shutil.copytree(src, dst)
 
 
 def write_json(path: Path, data: dict[str, object]) -> None:
