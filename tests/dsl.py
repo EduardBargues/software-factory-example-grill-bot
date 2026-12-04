@@ -21,11 +21,13 @@ from grill_bot.use_case_on_bot_mentioned import (
     Mention,
     on_bot_mentioned,
 )
+from grill_bot.use_case_poll_for_escalations import find_escalations
 
 BOT_USER_ID = "UBOT123"
 CHANNEL = "C_TEST"
 MESSAGE_TS = "msg.001"  # the human's @mention message (what the bot reacts to)
 SESSION_ID = "sess-test-abc"
+GITHUB_TOKEN = "ghp-test"
 
 
 class Scenario:
@@ -38,6 +40,10 @@ class Scenario:
         self.resume_session: MockType = mocker.patch("grill_bot.adapters.claude.resume_session")
         self.add_reaction: MockType = mocker.patch("grill_bot.adapters.slack.add_reaction")
         self.remove_reaction: MockType = mocker.patch("grill_bot.adapters.slack.remove_reaction")
+        self.list_issues_by_label: MockType = mocker.patch(
+            "grill_bot.adapters.github.list_issues_by_label", return_value=[]
+        )
+        self.detected: list[IssueRef] = []  # escalations a poll pass found
 
 
 class _Given:
@@ -59,6 +65,12 @@ class _Given:
     def claude_will_fail(self, scenario: Scenario) -> None:
         scenario.resume_session.side_effect = RuntimeError("claude turn failed")
 
+    def issues_await_grilling(self, scenario: Scenario, *, by_repo: dict[str, list[int]]) -> None:
+        def _numbers(_token: str, repo: str, _label: str) -> list[int]:
+            return by_repo.get(repo, [])
+
+        scenario.list_issues_by_label.side_effect = _numbers
+
 
 class _When:
     def the_bot_is_mentioned(self, scenario: Scenario, *, in_thread: str, with_answer: str) -> None:
@@ -70,6 +82,9 @@ class _When:
             text=f"<@{BOT_USER_ID}>{suffix}",
         )
         on_bot_mentioned(scenario.client, scenario.sessions, mention)
+
+    def the_repos_are_polled(self, scenario: Scenario, *, repos: list[str]) -> None:
+        scenario.detected = find_escalations(GITHUB_TOKEN, repos)
 
 
 class _Then:
@@ -112,6 +127,11 @@ class _Then:
             scenario.client, CHANNEL, NUDGE_MESSAGE, in_thread
         )
         scenario.resume_session.assert_not_called()
+
+    def the_escalations_detected_were(
+        self, scenario: Scenario, *, expected: list[IssueRef]
+    ) -> None:
+        assert scenario.detected == expected
 
 
 given = _Given()

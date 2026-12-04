@@ -98,16 +98,25 @@ addopts = "--cov=grill_bot --cov-report=term-missing --cov-report=xml"
 [tool.coverage.run]
 # Branch coverage makes the metric stricter, so the ratchet means more.
 branch = true
+# Coverage measures the DOMAIN, not the I/O boundary. Adapters (pure vendor wrappers)
+# and the entry point (wiring: threads, Socket Mode, env) are deliberately not unit-
+# tested — they're mocked at the use-case seam (CODING_STANDARDS: ports & adapters).
+# Omitting them keeps the coverage brakes (diff-cover + fail_under) aligned with that
+# convention instead of penalising it.
+omit = [
+    "src/grill_bot/__main__.py",
+    "src/grill_bot/adapters/*",
+]
 
 [tool.coverage.report]
 show_missing = true
 precision = 2
 # Overall-coverage baseline (the "coverage of main" number), ratcheted UP only —
-# never lowered without a reviewed reason. Set to the current measured overall
-# (61.94%, floored to 61). Its companion is the diff-cover hook, which requires 90%
-# coverage of the lines each PR changes; this floor additionally catches coverage
-# regressions in *untouched* code. Raise it as overall coverage climbs.
-fail_under = 61
+# never lowered without a reviewed reason. Domain-only coverage is now ~91% (the I/O
+# boundary is omitted above), so this sits at the 90% cap it shares with the diff-cover
+# patch bar. Its companion is the diff-cover hook, which requires 90% coverage of the
+# lines each PR changes; this floor additionally catches regressions in *untouched* code.
+fail_under = 90
 
 # Ports & adapters boundaries, enforced deterministically (CODING_STANDARDS "Architecture").
 [tool.importlinter]
