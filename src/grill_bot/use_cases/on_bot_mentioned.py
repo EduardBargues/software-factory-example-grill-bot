@@ -53,7 +53,7 @@ def _session_for(
     sessions: list[GrillingSession], thread_ts: ThreadTs | None
 ) -> GrillingSession | None:
     """Returns the grilling session for `thread_ts`, or None if there is no session there."""
-    return next((s for s in sessions if s.thread.thread_ts == thread_ts), None)
+    return next((s for s in sessions if s.slack_thread.thread_ts == thread_ts), None)
 
 
 def on_bot_mentioned(
@@ -67,8 +67,8 @@ def on_bot_mentioned(
     runs, then `done` on success or `failed` on error — so a slow or broken turn is never silent.
     """
     reply_ts = mention.thread_ts or mention.message_ts
-    session = _session_for(sessions, mention.thread_ts)
-    if session is None:
+    grilling_session = _session_for(sessions, mention.thread_ts)
+    if grilling_session is None:
         slack.post_message(client, mention.channel, OUT_OF_SESSION_MESSAGE, reply_ts)
         return
     answer = slack.strip_mentions(mention.text)
@@ -78,13 +78,15 @@ def on_bot_mentioned(
 
     slack.add_reaction(client, mention.channel, mention.message_ts, WORKING_REACTION)
     try:
-        reply = claude.resume_session(session.session.id, answer)
+        reply = claude.resume_session(grilling_session.claude_session.id, answer)
     except Exception:
-        logger.exception("grilling turn failed for %s", session.thread.thread_ts)
-        slack.post_message(client, mention.channel, TURN_FAILED_MESSAGE, session.thread.thread_ts)
+        logger.exception("grilling turn failed for %s", grilling_session.slack_thread.thread_ts)
+        slack.post_message(
+            client, mention.channel, TURN_FAILED_MESSAGE, grilling_session.slack_thread.thread_ts
+        )
         _swap_reaction(
             client, mention.channel, mention.message_ts, WORKING_REACTION, FAILED_REACTION
         )
         return
-    slack.post_message(client, mention.channel, reply, session.thread.thread_ts)
+    slack.post_message(client, mention.channel, reply, grilling_session.slack_thread.thread_ts)
     _swap_reaction(client, mention.channel, mention.message_ts, WORKING_REACTION, DONE_REACTION)

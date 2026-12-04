@@ -52,9 +52,9 @@ def main() -> None:
     slack.post_message(app.client, channel, first_reply, thread_ts)
     sessions = [
         GrillingSession(
-            thread=SlackThread(channel=ChannelId(channel), thread_ts=ThreadTs(thread_ts)),
+            slack_thread=SlackThread(channel=ChannelId(channel), thread_ts=ThreadTs(thread_ts)),
             issue=issue_ref,
-            session=ClaudeSession(id=SessionId(session_id)),
+            claude_session=ClaudeSession(id=SessionId(session_id)),
         )
     ]
     print(f"Opened a session in {channel} (thread {thread_ts}) for {repo}#{number}.")

@@ -140,32 +140,20 @@ modules = [
 [[tool.importlinter.contracts]]
 name = "Models are leaves (import no adapters and no use cases)"
 type = "forbidden"
-source_modules = [
-    "grill_bot.models.slack",
-    "grill_bot.models.github",
-    "grill_bot.models.claude",
-    "grill_bot.models.domain",
-]
+# Wildcards, so new model/adapter/use-case modules are covered without editing this list.
+source_modules = ["grill_bot.models.*"]
 forbidden_modules = [
-    "grill_bot.adapters.slack",
-    "grill_bot.adapters.github",
-    "grill_bot.adapters.claude",
-    "grill_bot.use_cases.on_bot_mentioned",
-    "grill_bot.use_cases.poll_for_escalations",
+    "grill_bot.adapters.*",
+    "grill_bot.use_cases.*",
 ]
 
 [[tool.importlinter.contracts]]
 name = "Adapters never import use cases or the composed domain (dependencies point inward)"
 type = "forbidden"
-source_modules = [
-    "grill_bot.adapters.slack",
-    "grill_bot.adapters.github",
-    "grill_bot.adapters.claude",
-]
+source_modules = ["grill_bot.adapters.*"]
 forbidden_modules = [
     "grill_bot.models.domain",
-    "grill_bot.use_cases.on_bot_mentioned",
-    "grill_bot.use_cases.poll_for_escalations",
+    "grill_bot.use_cases.*",
 ]
 
 [[tool.importlinter.contracts]]

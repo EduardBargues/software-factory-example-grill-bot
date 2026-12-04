@@ -16,6 +16,6 @@ class GrillingSession:
     """The link a grilling holds together: the Slack thread, the GitHub issue, and the Claude
     session that is grilling it. The session registry is a list of these."""
 
-    thread: SlackThread
+    slack_thread: SlackThread
     issue: IssueRef
-    session: ClaudeSession
+    claude_session: ClaudeSession

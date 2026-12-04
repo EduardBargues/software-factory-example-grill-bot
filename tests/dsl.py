@@ -89,9 +89,9 @@ class _Given:
     ) -> None:
         scenario.sessions.append(
             GrillingSession(
-                thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
+                slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
                 issue=issue,
-                session=ClaudeSession(id=SessionId(session_id)),
+                claude_session=ClaudeSession(id=SessionId(session_id)),
             )
         )
 
