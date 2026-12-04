@@ -2,7 +2,7 @@
 
 from github import Auth, Github
 
-from grill_bot.models.github import Issue, IssueNumber, RepoName
+from grill_bot.models.github import Issue, IssueNumber, Label, RepoName
 
 
 def fetch_issue(token: str, repo: RepoName, number: IssueNumber) -> Issue:
@@ -15,7 +15,7 @@ def fetch_issue(token: str, repo: RepoName, number: IssueNumber) -> Issue:
         client.close()
 
 
-def list_issues_by_label(token: str, repo: RepoName, label: str) -> list[IssueNumber]:
+def list_issues_by_label(token: str, repo: RepoName, label: Label) -> list[IssueNumber]:
     """Returns the numbers of open issues in `repo` ('owner/name') that carry `label`."""
     client = Github(auth=Auth.Token(token))
     try:
@@ -29,7 +29,7 @@ def list_issues_by_label(token: str, repo: RepoName, label: str) -> list[IssueNu
         client.close()
 
 
-def swap_label(token: str, repo: RepoName, number: IssueNumber, remove: str, add: str) -> None:
+def swap_label(token: str, repo: RepoName, number: IssueNumber, remove: Label, add: Label) -> None:
     """Swaps one label for another on an issue — the grilling re-open guard."""
     client = Github(auth=Auth.Token(token))
     try:

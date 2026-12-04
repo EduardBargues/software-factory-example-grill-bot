@@ -10,9 +10,8 @@ import re
 from slack_sdk import WebClient
 
 from grill_bot.adapters import claude, github, slack
-from grill_bot.models.claude import ClaudeSession
 from grill_bot.models.domain import GrillingSession
-from grill_bot.models.github import ACTIVE_LABEL, GRILL_LABEL, IssueRef
+from grill_bot.models.github import IssueRef, Label
 from grill_bot.models.slack import ChannelId, SlackThread, ThreadTs
 
 # An issue body may name the channel to grill in ("Grill in: #specs"); otherwise a default is used.
@@ -35,17 +34,17 @@ def open_grilling_session(
     """Opens a grilling session for an escalation: the bot posts the opener and grills first."""
     details = github.fetch_issue(github_token, issue.repo, issue.number)
     channel = _resolve_channel(details.body, default_channel)
-    link = f"<https://github.com/{issue.repo}/issues/{issue.number}|{issue.repo}#{issue.number}>"
+    link = f"<{issue.url}|{issue.repo}#{issue.number}>"
     opener = f"Grilling {link}: {details.title} — mention me here to answer."
     thread_ts = ThreadTs(slack.post_message(client, channel, opener))
     context = f"# {details.title}\n\n{details.body}"
-    session_id, first_questions = claude.start_session(context)
-    slack.post_message(client, channel, first_questions, thread_ts)
+    turn = claude.start_session(context)
+    slack.post_message(client, channel, turn.reply, thread_ts)
     sessions.append(
         GrillingSession(
             slack_thread=SlackThread(channel=channel, thread_ts=thread_ts),
             issue=issue,
-            claude_session=ClaudeSession(id=session_id),
+            claude_session=turn.session,
         )
     )
-    github.swap_label(github_token, issue.repo, issue.number, remove=GRILL_LABEL, add=ACTIVE_LABEL)
+    github.swap_label(github_token, issue.repo, issue.number, remove=Label.GRILL, add=Label.ACTIVE)

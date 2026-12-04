@@ -8,7 +8,7 @@ already-active issue being re-opened) is the opener's job.
 """
 
 from grill_bot.adapters import github
-from grill_bot.models.github import GRILL_LABEL, IssueRef, RepoName
+from grill_bot.models.github import IssueRef, Label, RepoName
 
 
 def find_escalations(token: str, repos: list[str]) -> list[IssueRef]:
@@ -17,5 +17,5 @@ def find_escalations(token: str, repos: list[str]) -> list[IssueRef]:
     return [
         IssueRef(repo=RepoName(repo), number=number)
         for repo in repos
-        for number in github.list_issues_by_label(token, RepoName(repo), GRILL_LABEL)
+        for number in github.list_issues_by_label(token, RepoName(repo), Label.GRILL)
     ]

@@ -15,15 +15,12 @@ from pytest_mock import MockerFixture, MockType
 
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
-from grill_bot.models.github import ACTIVE_LABEL, GRILL_LABEL, IssueRef
-from grill_bot.models.slack import ChannelId, Mention, MessageTs, SlackThread, ThreadTs
+from grill_bot.models.github import IssueRef, Label
+from grill_bot.models.slack import ChannelId, Mention, MessageTs, Reaction, SlackThread, ThreadTs
 from grill_bot.use_cases.on_bot_mentioned import (
-    DONE_REACTION,
-    FAILED_REACTION,
     NUDGE_MESSAGE,
     OUT_OF_SESSION_MESSAGE,
     TURN_FAILED_MESSAGE,
-    WORKING_REACTION,
     on_bot_mentioned,
 )
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
@@ -114,7 +111,7 @@ class _Given:
         def _get_repo(name: str) -> _FakeRepo:
             return _FakeRepo(
                 issues=[
-                    _FakeIssue(number=number, labels=[_FakeLabel(GRILL_LABEL)])
+                    _FakeIssue(number=number, labels=[_FakeLabel(Label.GRILL)])
                     for number in by_repo.get(name, [])
                 ]
             )
@@ -167,10 +164,10 @@ class _Then:
         assert with_session_id in command
         assert scenario.claude_run.call_args.kwargs["input"] == with_answer
         scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=WORKING_REACTION
+            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
         scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=DONE_REACTION
+            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.DONE
         )
 
     def the_bot_reported_a_failure(self, scenario: Scenario, *, in_thread: str) -> None:
@@ -179,10 +176,10 @@ class _Then:
         )
         scenario.claude_run.assert_called_once()
         scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=WORKING_REACTION
+            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
         scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=FAILED_REACTION
+            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.FAILED
         )
 
     def the_bot_said_the_mention_was_not_in_an_active_grilling_session(
@@ -217,8 +214,8 @@ class _Then:
         opened = scenario.sessions[0]
         assert opened.issue == for_issue
         assert opened.slack_thread.channel == in_channel
-        scenario.grilled_issue.remove_from_labels.assert_called_once_with(GRILL_LABEL)
-        scenario.grilled_issue.add_to_labels.assert_called_once_with(ACTIVE_LABEL)
+        scenario.grilled_issue.remove_from_labels.assert_called_once_with(Label.GRILL)
+        scenario.grilled_issue.add_to_labels.assert_called_once_with(Label.ACTIVE)
 
 
 given = _Given()
