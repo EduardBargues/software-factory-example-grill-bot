@@ -1,0 +1,81 @@
+"""Use case — what the bot does when it is mentioned in a Slack thread.
+
+The orchestration layer: it holds the grilling logic and the transcript, and calls the pure
+adapter functions. The entry point hands it primitives from a Slack event; it decides whether to
+run a turn and posts the result. It knows GitHub, Slack, and Claude only as plain function calls.
+"""
+
+import logging
+from contextlib import suppress
+
+from slack_sdk import WebClient
+
+from grill_bot.adapters import claude, slack
+from grill_bot.models.claude import EmptyAnswerError, GrillingAnswer
+from grill_bot.models.domain import GrillingSession
+from grill_bot.models.slack import ChannelId, Mention, MessageTs, Reaction, ThreadTs
+
+logger = logging.getLogger(__name__)
+
+OUT_OF_SESSION_MESSAGE = (
+    "Hi! I only help inside an active grilling session, and this thread isn't one yet. "
+    "A session starts from a `needs-a-human` issue — mention me there once it's running."
+)
+NUDGE_MESSAGE = (
+    "Looks like that message was just my name. Mention me again with your answer "
+    "and I'll pick it up."
+)
+TURN_FAILED_MESSAGE = "Sorry — I hit an error running that turn. Mention me again to retry."
+
+
+def _swap_reaction(
+    client: WebClient, channel: ChannelId, timestamp: MessageTs, old: Reaction, new: Reaction
+) -> None:
+    """Replaces one reaction with another; removing the old one is best-effort."""
+    with suppress(Exception):
+        slack.remove_reaction(client, channel, timestamp, old)
+    slack.add_reaction(client, channel, timestamp, new)
+
+
+def _session_for(
+    sessions: list[GrillingSession], thread_ts: ThreadTs | None
+) -> GrillingSession | None:
+    """Returns the grilling session for `thread_ts`, or None if there is no session there."""
+    return next((s for s in sessions if s.slack_thread.thread_ts == thread_ts), None)
+
+
+def on_bot_mentioned(
+    client: WebClient,
+    sessions: list[GrillingSession],
+    mention: Mention,
+) -> None:
+    """Resumes the mentioned thread's claude session; replies inline if there's no session there.
+
+    In a grilling session's thread the human's message gets a `working` reaction while the turn
+    runs, then `done` on success or `failed` on error — so a slow or broken turn is never silent.
+    """
+    reply_ts = mention.thread_ts or ThreadTs(mention.message_ts)
+    grilling_session = _session_for(sessions, mention.thread_ts)
+    if grilling_session is None:
+        slack.post_message(client, mention.channel, OUT_OF_SESSION_MESSAGE, reply_ts)
+        return
+    try:
+        answer = GrillingAnswer(slack.strip_mentions(mention.text))
+    except EmptyAnswerError:
+        slack.post_message(client, mention.channel, NUDGE_MESSAGE, reply_ts)
+        return
+
+    slack.add_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING)
+    try:
+        reply = claude.resume_session(grilling_session.claude_session.id, answer)
+    except Exception:
+        logger.exception("grilling turn failed for %s", grilling_session.slack_thread.thread_ts)
+        slack.post_message(
+            client, mention.channel, TURN_FAILED_MESSAGE, grilling_session.slack_thread.thread_ts
+        )
+        _swap_reaction(
+            client, mention.channel, mention.message_ts, Reaction.WORKING, Reaction.FAILED
+        )
+        return
+    slack.post_message(client, mention.channel, reply, grilling_session.slack_thread.thread_ts)
+    _swap_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING, Reaction.DONE)

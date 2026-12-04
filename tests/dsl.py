@@ -13,25 +13,25 @@ from dataclasses import dataclass
 
 from pytest_mock import MockerFixture, MockType
 
-from grill_bot.use_case_on_bot_mentioned import (
-    DONE_REACTION,
-    FAILED_REACTION,
+from grill_bot.models.claude import ClaudeSession, SessionId
+from grill_bot.models.domain import GrillingSession
+from grill_bot.models.github import IssueRef, Label
+from grill_bot.models.slack import ChannelId, Mention, MessageTs, Reaction, SlackThread, ThreadTs
+from grill_bot.use_cases.on_bot_mentioned import (
     NUDGE_MESSAGE,
     OUT_OF_SESSION_MESSAGE,
     TURN_FAILED_MESSAGE,
-    WORKING_REACTION,
-    GrillingSession,
-    IssueRef,
-    Mention,
     on_bot_mentioned,
 )
-from grill_bot.use_case_poll_for_escalations import GRILL_LABEL, find_escalations
+from grill_bot.use_cases.open_grilling_session import open_grilling_session
+from grill_bot.use_cases.poll_for_escalations import find_escalations
 
 BOT_USER_ID = "UBOT123"
 CHANNEL = "C_TEST"
 MESSAGE_TS = "msg.001"  # the human's @mention message (what the bot reacts to)
 SESSION_ID = "sess-test-abc"
 GITHUB_TOKEN = "ghp-test"
+OPENER_TS = "opener.ts.001"  # ts of the opener header the bot posts to start a session
 
 
 @dataclass(frozen=True)
@@ -75,6 +75,11 @@ class Scenario:
         # GitHub: the adapter constructs a PyGithub client — mock the class; the adapter runs.
         self.github: MockType = mocker.patch("grill_bot.adapters.github.Github")
         self.github.return_value.get_repo.return_value.get_issues.return_value = []
+        # The single issue the opener fetches and relabels (configured by `an_escalation_to_open`).
+        self.grilled_issue: MockType = mocker.MagicMock()
+        self.github.return_value.get_repo.return_value.get_issue.return_value = self.grilled_issue
+        # post_message returns the posted message's ts; the opener uses the first as the thread id.
+        self.client.chat_postMessage.return_value = {"ts": OPENER_TS}
 
 
 class _Given:
@@ -87,7 +92,11 @@ class _Given:
         session_id: str = SESSION_ID,
     ) -> None:
         scenario.sessions.append(
-            GrillingSession(thread_ts=in_thread, issue=issue, session_id=session_id)
+            GrillingSession(
+                slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
+                issue=issue,
+                claude_session=ClaudeSession(id=SessionId(session_id)),
+            )
         )
 
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
@@ -102,27 +111,38 @@ class _Given:
         def _get_repo(name: str) -> _FakeRepo:
             return _FakeRepo(
                 issues=[
-                    _FakeIssue(number=number, labels=[_FakeLabel(GRILL_LABEL)])
+                    _FakeIssue(number=number, labels=[_FakeLabel(Label.GRILL)])
                     for number in by_repo.get(name, [])
                 ]
             )
 
         scenario.github.return_value.get_repo.side_effect = _get_repo
 
+    def an_escalation_to_open(self, scenario: Scenario, *, titled: str, body: str) -> None:
+        scenario.grilled_issue.title = titled
+        scenario.grilled_issue.body = body
+
 
 class _When:
     def the_bot_is_mentioned(self, scenario: Scenario, *, in_thread: str, with_answer: str) -> None:
         suffix = f" {with_answer}" if with_answer else ""
         mention = Mention(
-            channel=CHANNEL,
-            thread_ts=in_thread,
-            message_ts=MESSAGE_TS,
+            channel=ChannelId(CHANNEL),
+            thread_ts=ThreadTs(in_thread),
+            message_ts=MessageTs(MESSAGE_TS),
             text=f"<@{BOT_USER_ID}>{suffix}",
         )
         on_bot_mentioned(scenario.client, scenario.sessions, mention)
 
     def the_repos_are_polled(self, scenario: Scenario, *, repos: list[str]) -> None:
         scenario.detected = find_escalations(GITHUB_TOKEN, repos)
+
+    def the_escalation_is_opened(
+        self, scenario: Scenario, *, issue: IssueRef, default_channel: str
+    ) -> None:
+        open_grilling_session(
+            scenario.client, GITHUB_TOKEN, scenario.sessions, issue, ChannelId(default_channel)
+        )
 
 
 class _Then:
@@ -144,10 +164,10 @@ class _Then:
         assert with_session_id in command
         assert scenario.claude_run.call_args.kwargs["input"] == with_answer
         scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=WORKING_REACTION
+            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
         scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=DONE_REACTION
+            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.DONE
         )
 
     def the_bot_reported_a_failure(self, scenario: Scenario, *, in_thread: str) -> None:
@@ -156,10 +176,10 @@ class _Then:
         )
         scenario.claude_run.assert_called_once()
         scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=WORKING_REACTION
+            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
         scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=FAILED_REACTION
+            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.FAILED
         )
 
     def the_bot_said_the_mention_was_not_in_an_active_grilling_session(
@@ -180,6 +200,22 @@ class _Then:
         self, scenario: Scenario, *, expected: list[IssueRef]
     ) -> None:
         assert scenario.detected == expected
+
+    def the_grilling_session_was_opened(
+        self, scenario: Scenario, *, in_channel: str, opening_with: str, for_issue: IssueRef
+    ) -> None:
+        posts = scenario.client.chat_postMessage.call_args_list
+        assert posts[0].kwargs["channel"] == in_channel
+        assert posts[0].kwargs["thread_ts"] is None
+        assert posts[1].kwargs["channel"] == in_channel
+        assert posts[1].kwargs["text"] == opening_with
+        assert posts[1].kwargs["thread_ts"] == OPENER_TS
+        assert len(scenario.sessions) == 1
+        opened = scenario.sessions[0]
+        assert opened.issue == for_issue
+        assert opened.slack_thread.channel == in_channel
+        scenario.grilled_issue.remove_from_labels.assert_called_once_with(Label.GRILL)
+        scenario.grilled_issue.add_to_labels.assert_called_once_with(Label.ACTIVE)
 
 
 given = _Given()
