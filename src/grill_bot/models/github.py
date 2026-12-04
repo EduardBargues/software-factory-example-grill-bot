@@ -8,6 +8,12 @@ from typing import NewType
 RepoName = NewType("RepoName", str)
 IssueNumber = NewType("IssueNumber", int)
 
+# Labels that drive the grilling lifecycle (home-repo ADR-0005): an escalation carries GRILL_LABEL
+# until a session opens, when it is swapped for ACTIVE_LABEL. The swap is the re-open guard, since
+# the poll only looks for GRILL_LABEL.
+GRILL_LABEL = "agent:grill-with-docs"
+ACTIVE_LABEL = "grilling:active"
+
 
 @dataclass(frozen=True)
 class IssueRef:

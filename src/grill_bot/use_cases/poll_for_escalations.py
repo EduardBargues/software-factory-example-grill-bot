@@ -8,10 +8,7 @@ already-active issue being re-opened) is the opener's job.
 """
 
 from grill_bot.adapters import github
-from grill_bot.models.github import IssueNumber, IssueRef, RepoName
-
-#: The label a child-repo issue carries to request a grilling session (home-repo ADR-0005).
-GRILL_LABEL = "agent:grill-with-docs"
+from grill_bot.models.github import GRILL_LABEL, IssueNumber, IssueRef, RepoName
 
 
 def find_escalations(token: str, repos: list[str]) -> list[IssueRef]:

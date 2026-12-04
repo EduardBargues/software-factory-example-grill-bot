@@ -19,14 +19,6 @@ class SlackThread:
 
 
 @dataclass(frozen=True)
-class Message:
-    """One message in a grilling session's thread: its text, and whether the bot authored it."""
-
-    text: str
-    is_bot: bool
-
-
-@dataclass(frozen=True)
 class Mention:
     """The @mention the bot reacts to, read off a Slack event."""
 

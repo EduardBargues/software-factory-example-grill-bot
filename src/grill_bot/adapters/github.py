@@ -25,3 +25,14 @@ def list_issues_by_label(token: str, repo: str, label: str) -> list[int]:
         ]
     finally:
         client.close()
+
+
+def swap_label(token: str, repo: str, number: int, remove: str, add: str) -> None:
+    """Swaps one label for another on an issue — the grilling re-open guard."""
+    client = Github(auth=Auth.Token(token))
+    try:
+        issue = client.get_repo(repo).get_issue(number)
+        issue.remove_from_labels(remove)
+        issue.add_to_labels(add)
+    finally:
+        client.close()

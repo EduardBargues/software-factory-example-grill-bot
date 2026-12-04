@@ -12,8 +12,7 @@ from slack_sdk import WebClient
 
 from grill_bot.adapters import claude, slack
 from grill_bot.models.domain import GrillingSession
-from grill_bot.models.github import Issue
-from grill_bot.models.slack import Mention, Message, ThreadTs
+from grill_bot.models.slack import Mention, ThreadTs
 
 logger = logging.getLogger(__name__)
 
@@ -31,15 +30,6 @@ TURN_FAILED_MESSAGE = "Sorry — I hit an error running that turn. Mention me ag
 WORKING_REACTION = "eyes"
 DONE_REACTION = "white_check_mark"
 FAILED_REACTION = "warning"
-
-
-def build_transcript(issue: Issue, messages: list[Message]) -> str:
-    """Builds the transcript for a session opener: the issue (title + body) + the whole thread."""
-    lines = [f"# {issue.title}", issue.body, "", "## Thread"]
-    for message in messages:
-        speaker = "bot" if message.is_bot else "user"
-        lines.append(f"[{speaker}] {message.text}")
-    return "\n".join(lines)
 
 
 def _swap_reaction(client: WebClient, channel: str, timestamp: str, old: str, new: str) -> None:

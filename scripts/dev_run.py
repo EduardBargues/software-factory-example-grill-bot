@@ -21,7 +21,8 @@ from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.github import Issue, IssueNumber, IssueRef, RepoName
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, SlackThread, ThreadTs
-from grill_bot.use_cases.on_bot_mentioned import build_transcript, on_bot_mentioned
+from grill_bot.use_cases.on_bot_mentioned import on_bot_mentioned
+from grill_bot.use_cases.open_grilling_session import build_transcript
 
 
 def main() -> None:
@@ -46,7 +47,7 @@ def main() -> None:
     context = (
         f"You are grilling issue {repo}#{number} to sharpen it into a spec. "
         "Open with your first round of questions.\n\n"
-        + build_transcript(Issue(title=title, body=body), [])
+        + build_transcript(Issue(title=title, body=body))
     )
     session_id, first_reply = claude.start_session(context)
     slack.post_message(app.client, channel, first_reply, thread_ts)
