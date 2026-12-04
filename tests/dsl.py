@@ -184,6 +184,9 @@ class _Then:
         assert "--resume" in command
         assert with_session_id in command
         assert scenario.claude_run.call_args.kwargs["input"] == with_answer
+        assert "--allowedTools" in command
+        assert "Edit" not in command
+        assert scenario.claude_run.call_args.kwargs["cwd"] == _WORKDIR / in_thread
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
@@ -241,6 +244,11 @@ class _Then:
         assert meta["slack_thread"]["thread_ts"] == OPENER_TS
         assert (opened.workdir / ".claude" / "skills" / "grilling").exists()
         assert (opened.workdir / "repo").exists()
+        start_cmd = scenario.claude_run.call_args.args[0]
+        assert "--allowedTools" in start_cmd
+        assert "Edit" not in start_cmd
+        assert scenario.claude_run.call_args.kwargs["cwd"] == opened.workdir
+        assert "/grilling" in scenario.claude_run.call_args.kwargs["input"]
         scenario.grilled_issue.remove_from_labels.assert_called_once_with(Label.GRILL)
         scenario.grilled_issue.add_to_labels.assert_called_once_with(Label.ACTIVE)
 
