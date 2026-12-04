@@ -98,25 +98,22 @@ addopts = "--cov=grill_bot --cov-report=term-missing --cov-report=xml"
 [tool.coverage.run]
 # Branch coverage makes the metric stricter, so the ratchet means more.
 branch = true
-# Coverage measures the DOMAIN, not the I/O boundary. Adapters (pure vendor wrappers)
-# and the entry point (wiring: threads, Socket Mode, env) are deliberately not unit-
-# tested — they're mocked at the use-case seam (CODING_STANDARDS: ports & adapters).
-# Omitting them keeps the coverage brakes (diff-cover + fail_under) aligned with that
-# convention instead of penalising it.
-omit = [
-    "src/grill_bot/__main__.py",
-    "src/grill_bot/adapters/*",
-]
+# Omit ONLY the composition root. __main__ is the entry point — it wires the thread, the
+# Socket Mode connection, and env config; it holds no business logic (the logic it wires,
+# the use cases and adapters, is covered by the scenarios). Adapters are NOT omitted: tests
+# mock the external dependency (the Slack client, the claude subprocess, the PyGithub
+# client), so the adapters run for real and are covered indirectly.
+omit = ["src/grill_bot/__main__.py"]
 
 [tool.coverage.report]
 show_missing = true
 precision = 2
-# Overall-coverage baseline (the "coverage of main" number), ratcheted UP only —
-# never lowered without a reviewed reason. Domain-only coverage is now ~91% (the I/O
-# boundary is omitted above), so this sits at the 90% cap it shares with the diff-cover
-# patch bar. Its companion is the diff-cover hook, which requires 90% coverage of the
-# lines each PR changes; this floor additionally catches regressions in *untouched* code.
-fail_under = 90
+# Overall-coverage baseline (the "coverage of main" number), ratcheted UP only — never
+# lowered without a reviewed reason. ~86% now (branch coverage): adapters are counted and
+# covered via the scenarios, except fetch_issue/start_session, which no scenario exercises
+# until the session-opener (#36) uses them — the baseline ratchets back up then. Its
+# companion is the diff-cover hook (90% of changed lines).
+fail_under = 86
 
 # Ports & adapters boundaries, enforced deterministically (CODING_STANDARDS "Architecture").
 [tool.importlinter]
