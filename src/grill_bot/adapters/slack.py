@@ -9,7 +9,7 @@ import re
 from slack_sdk import WebClient
 from slack_sdk.web import SlackResponse
 
-from grill_bot.models.slack import ChannelId, MessageTs, ThreadTs
+from grill_bot.models.slack import ChannelId, MessageTs, Reaction, ThreadTs
 
 _MENTION_RE = re.compile(r"<@[A-Z0-9]+>")
 
@@ -27,11 +27,15 @@ def post_message(
     return MessageTs(str(resp["ts"]))
 
 
-def add_reaction(client: WebClient, channel: ChannelId, timestamp: MessageTs, name: str) -> None:
-    """Adds an emoji reaction (e.g. 'eyes') to a message."""
+def add_reaction(
+    client: WebClient, channel: ChannelId, timestamp: MessageTs, name: Reaction
+) -> None:
+    """Adds an emoji reaction to a message."""
     client.reactions_add(channel=channel, timestamp=timestamp, name=name)
 
 
-def remove_reaction(client: WebClient, channel: ChannelId, timestamp: MessageTs, name: str) -> None:
+def remove_reaction(
+    client: WebClient, channel: ChannelId, timestamp: MessageTs, name: Reaction
+) -> None:
     """Removes an emoji reaction from a message."""
     client.reactions_remove(channel=channel, timestamp=timestamp, name=name)

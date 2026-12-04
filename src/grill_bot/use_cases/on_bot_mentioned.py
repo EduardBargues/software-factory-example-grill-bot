@@ -12,7 +12,7 @@ from slack_sdk import WebClient
 
 from grill_bot.adapters import claude, slack
 from grill_bot.models.domain import GrillingSession
-from grill_bot.models.slack import ChannelId, Mention, MessageTs, ThreadTs
+from grill_bot.models.slack import ChannelId, Mention, MessageTs, Reaction, ThreadTs
 
 logger = logging.getLogger(__name__)
 
@@ -26,14 +26,9 @@ NUDGE_MESSAGE = (
 )
 TURN_FAILED_MESSAGE = "Sorry — I hit an error running that turn. Mention me again to retry."
 
-# Reaction feedback on the human's message: working while the turn runs, then the outcome.
-WORKING_REACTION = "eyes"
-DONE_REACTION = "white_check_mark"
-FAILED_REACTION = "warning"
-
 
 def _swap_reaction(
-    client: WebClient, channel: ChannelId, timestamp: MessageTs, old: str, new: str
+    client: WebClient, channel: ChannelId, timestamp: MessageTs, old: Reaction, new: Reaction
 ) -> None:
     """Replaces one reaction with another; removing the old one is best-effort."""
     with suppress(Exception):
@@ -68,7 +63,7 @@ def on_bot_mentioned(
         slack.post_message(client, mention.channel, NUDGE_MESSAGE, reply_ts)
         return
 
-    slack.add_reaction(client, mention.channel, mention.message_ts, WORKING_REACTION)
+    slack.add_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING)
     try:
         reply = claude.resume_session(grilling_session.claude_session.id, answer)
     except Exception:
@@ -77,8 +72,8 @@ def on_bot_mentioned(
             client, mention.channel, TURN_FAILED_MESSAGE, grilling_session.slack_thread.thread_ts
         )
         _swap_reaction(
-            client, mention.channel, mention.message_ts, WORKING_REACTION, FAILED_REACTION
+            client, mention.channel, mention.message_ts, Reaction.WORKING, Reaction.FAILED
         )
         return
     slack.post_message(client, mention.channel, reply, grilling_session.slack_thread.thread_ts)
-    _swap_reaction(client, mention.channel, mention.message_ts, WORKING_REACTION, DONE_REACTION)
+    _swap_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING, Reaction.DONE)

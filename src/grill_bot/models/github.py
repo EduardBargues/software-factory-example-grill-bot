@@ -1,6 +1,7 @@
 """GitHub-language models — how the grilling refers to and holds a GitHub issue."""
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import NewType
 
 # A GitHub repository as "owner/name", and an issue number. Distinct nominal types so a repo
@@ -8,11 +9,16 @@ from typing import NewType
 RepoName = NewType("RepoName", str)
 IssueNumber = NewType("IssueNumber", int)
 
-# Labels that drive the grilling lifecycle (home-repo ADR-0005): an escalation carries GRILL_LABEL
-# until a session opens, when it is swapped for ACTIVE_LABEL. The swap is the re-open guard, since
-# the poll only looks for GRILL_LABEL.
-GRILL_LABEL = "agent:grill-with-docs"
-ACTIVE_LABEL = "grilling:active"
+
+class Label(StrEnum):
+    """The labels that drive the grilling lifecycle (home-repo ADR-0005).
+
+    An escalation carries `GRILL` until a session opens, when it is swapped for `ACTIVE`. The swap
+    is the re-open guard, since the poll only looks for `GRILL`.
+    """
+
+    GRILL = "agent:grill-with-docs"
+    ACTIVE = "grilling:active"
 
 
 @dataclass(frozen=True)
@@ -21,6 +27,11 @@ class IssueRef:
 
     repo: RepoName
     number: IssueNumber
+
+    @property
+    def url(self) -> str:
+        """The issue's web URL on GitHub."""
+        return f"https://github.com/{self.repo}/issues/{self.number}"
 
 
 @dataclass(frozen=True)

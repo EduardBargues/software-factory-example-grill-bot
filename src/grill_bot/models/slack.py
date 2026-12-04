@@ -1,6 +1,7 @@
-"""Slack-language models — the messages and mentions the bot reads from a thread."""
+"""Slack-language models — the messages, mentions, and reactions the bot reads and writes."""
 
 from dataclasses import dataclass
+from enum import StrEnum
 from typing import NewType
 
 # Opaque Slack identifiers. Distinct nominal types so one can't be passed where another is
@@ -8,6 +9,14 @@ from typing import NewType
 ChannelId = NewType("ChannelId", str)
 ThreadTs = NewType("ThreadTs", str)
 MessageTs = NewType("MessageTs", str)
+
+
+class Reaction(StrEnum):
+    """The emoji reactions the bot puts on a human's message to show a turn's progress."""
+
+    WORKING = "eyes"
+    DONE = "white_check_mark"
+    FAILED = "warning"
 
 
 @dataclass(frozen=True)

@@ -39,7 +39,7 @@ def main() -> None:
 
     # Initiate the thread first (issue linked), THEN start the session and grill — so the thread
     # opens right away and the first questions follow once the turn is ready (#7's flow for real).
-    issue_url = f"https://github.com/{repo}/issues/{number}"
+    issue_url = issue_ref.url
     dev_channel = ChannelId(channel)
     thread_ts = ThreadTs(
         slack.post_message(
