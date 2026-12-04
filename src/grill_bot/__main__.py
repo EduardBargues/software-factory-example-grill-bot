@@ -25,7 +25,7 @@ from slack_bolt.adapter.socket_mode import SocketModeHandler
 
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.github import IssueRef
-from grill_bot.models.slack import Mention
+from grill_bot.models.slack import ChannelId, Mention, MessageTs, ThreadTs
 from grill_bot.use_cases.on_bot_mentioned import on_bot_mentioned
 from grill_bot.use_cases.poll_for_escalations import find_escalations
 
@@ -69,10 +69,11 @@ def main() -> None:
 
     @app.event("app_mention")
     def handle_mention(event: dict[str, Any]) -> None:
+        raw_thread_ts = event.get("thread_ts")
         mention = Mention(
-            channel=str(event.get("channel") or ""),
-            thread_ts=event.get("thread_ts"),
-            message_ts=str(event.get("ts") or ""),
+            channel=ChannelId(str(event.get("channel") or "")),
+            thread_ts=ThreadTs(str(raw_thread_ts)) if raw_thread_ts else None,
+            message_ts=MessageTs(str(event.get("ts") or "")),
             text=str(event.get("text") or ""),
         )
         on_bot_mentioned(app.client, sessions, mention)

@@ -113,7 +113,7 @@ precision = 2
 # covered via the scenarios, except fetch_issue/start_session, which no scenario exercises
 # until the session-opener (#36) uses them — the baseline ratchets back up then. Its
 # companion is the diff-cover hook (90% of changed lines).
-fail_under = 86
+fail_under = 88
 
 # Ports & adapters boundaries, enforced deterministically (CODING_STANDARDS "Architecture", ADR-0001).
 [tool.importlinter]

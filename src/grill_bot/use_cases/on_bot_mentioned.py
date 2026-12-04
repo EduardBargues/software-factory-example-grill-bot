@@ -13,7 +13,7 @@ from slack_sdk import WebClient
 from grill_bot.adapters import claude, slack
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.github import Issue
-from grill_bot.models.slack import Mention, Message
+from grill_bot.models.slack import Mention, Message, ThreadTs
 
 logger = logging.getLogger(__name__)
 
@@ -49,9 +49,11 @@ def _swap_reaction(client: WebClient, channel: str, timestamp: str, old: str, ne
     slack.add_reaction(client, channel, timestamp, new)
 
 
-def _session_for(sessions: list[GrillingSession], thread_ts: str | None) -> GrillingSession | None:
+def _session_for(
+    sessions: list[GrillingSession], thread_ts: ThreadTs | None
+) -> GrillingSession | None:
     """Returns the grilling session for `thread_ts`, or None if there is no session there."""
-    return next((s for s in sessions if s.thread_ts == thread_ts), None)
+    return next((s for s in sessions if s.thread.thread_ts == thread_ts), None)
 
 
 def on_bot_mentioned(
@@ -76,13 +78,13 @@ def on_bot_mentioned(
 
     slack.add_reaction(client, mention.channel, mention.message_ts, WORKING_REACTION)
     try:
-        reply = claude.resume_session(session.session_id, answer)
+        reply = claude.resume_session(session.session.id, answer)
     except Exception:
-        logger.exception("grilling turn failed for %s", session.thread_ts)
-        slack.post_message(client, mention.channel, TURN_FAILED_MESSAGE, session.thread_ts)
+        logger.exception("grilling turn failed for %s", session.thread.thread_ts)
+        slack.post_message(client, mention.channel, TURN_FAILED_MESSAGE, session.thread.thread_ts)
         _swap_reaction(
             client, mention.channel, mention.message_ts, WORKING_REACTION, FAILED_REACTION
         )
         return
-    slack.post_message(client, mention.channel, reply, session.thread_ts)
+    slack.post_message(client, mention.channel, reply, session.thread.thread_ts)
     _swap_reaction(client, mention.channel, mention.message_ts, WORKING_REACTION, DONE_REACTION)

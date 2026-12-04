@@ -17,9 +17,10 @@ from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
 from grill_bot.adapters import claude, github, slack
+from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.github import Issue, IssueRef
-from grill_bot.models.slack import Mention
+from grill_bot.models.slack import ChannelId, Mention, MessageTs, SlackThread, ThreadTs
 from grill_bot.use_cases.on_bot_mentioned import build_transcript, on_bot_mentioned
 
 
@@ -49,16 +50,23 @@ def main() -> None:
     )
     session_id, first_reply = claude.start_session(context)
     slack.post_message(app.client, channel, first_reply, thread_ts)
-    sessions = [GrillingSession(thread_ts=thread_ts, issue=issue_ref, session_id=session_id)]
+    sessions = [
+        GrillingSession(
+            thread=SlackThread(channel=ChannelId(channel), thread_ts=ThreadTs(thread_ts)),
+            issue=issue_ref,
+            session=ClaudeSession(id=SessionId(session_id)),
+        )
+    ]
     print(f"Opened a session in {channel} (thread {thread_ts}) for {repo}#{number}.")
     print("Mention the bot in that thread to continue the grilling.")
 
     @app.event("app_mention")
     def handle_mention(event: dict[str, Any]) -> None:
+        raw_thread_ts = event.get("thread_ts")
         mention = Mention(
-            channel=str(event.get("channel") or ""),
-            thread_ts=event.get("thread_ts"),
-            message_ts=str(event.get("ts") or ""),
+            channel=ChannelId(str(event.get("channel") or "")),
+            thread_ts=ThreadTs(str(raw_thread_ts)) if raw_thread_ts else None,
+            message_ts=MessageTs(str(event.get("ts") or "")),
             text=str(event.get("text") or ""),
         )
         on_bot_mentioned(app.client, sessions, mention)

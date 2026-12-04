@@ -13,9 +13,10 @@ from dataclasses import dataclass
 
 from pytest_mock import MockerFixture, MockType
 
+from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.github import IssueRef
-from grill_bot.models.slack import Mention
+from grill_bot.models.slack import ChannelId, Mention, MessageTs, SlackThread, ThreadTs
 from grill_bot.use_cases.on_bot_mentioned import (
     DONE_REACTION,
     FAILED_REACTION,
@@ -87,7 +88,11 @@ class _Given:
         session_id: str = SESSION_ID,
     ) -> None:
         scenario.sessions.append(
-            GrillingSession(thread_ts=in_thread, issue=issue, session_id=session_id)
+            GrillingSession(
+                thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
+                issue=issue,
+                session=ClaudeSession(id=SessionId(session_id)),
+            )
         )
 
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
@@ -114,9 +119,9 @@ class _When:
     def the_bot_is_mentioned(self, scenario: Scenario, *, in_thread: str, with_answer: str) -> None:
         suffix = f" {with_answer}" if with_answer else ""
         mention = Mention(
-            channel=CHANNEL,
-            thread_ts=in_thread,
-            message_ts=MESSAGE_TS,
+            channel=ChannelId(CHANNEL),
+            thread_ts=ThreadTs(in_thread),
+            message_ts=MessageTs(MESSAGE_TS),
             text=f"<@{BOT_USER_ID}>{suffix}",
         )
         on_bot_mentioned(scenario.client, scenario.sessions, mention)
