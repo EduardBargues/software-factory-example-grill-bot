@@ -1,9 +1,9 @@
-from grill_bot.models.github import IssueRef
+from grill_bot.models.github import IssueNumber, IssueRef, RepoName
 from tests.dsl import SESSION_ID, Scenario, given, then, when
 
 THREAD = "123.456"
 OTHER = "999.999"
-ISSUE_REF = IssueRef(repo="owner/repo", number=42)
+ISSUE_REF = IssueRef(repo=RepoName("owner/repo"), number=IssueNumber(42))
 
 
 def test_when_mentioned_in_an_owned_thread(scenario: Scenario) -> None:

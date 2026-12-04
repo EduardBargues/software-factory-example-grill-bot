@@ -1,14 +1,20 @@
 """GitHub-language models — how the grilling refers to and holds a GitHub issue."""
 
 from dataclasses import dataclass
+from typing import NewType
+
+# A GitHub repository as "owner/name", and an issue number. Distinct nominal types so a repo
+# string or an issue number can't be passed where some other string/int is expected.
+RepoName = NewType("RepoName", str)
+IssueNumber = NewType("IssueNumber", int)
 
 
 @dataclass(frozen=True)
 class IssueRef:
     """Locates the GitHub issue a thread is grilling: repo as 'owner/name', plus the number."""
 
-    repo: str
-    number: int
+    repo: RepoName
+    number: IssueNumber
 
 
 @dataclass(frozen=True)

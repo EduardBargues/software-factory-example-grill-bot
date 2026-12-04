@@ -19,7 +19,7 @@ from slack_bolt.adapter.socket_mode import SocketModeHandler
 from grill_bot.adapters import claude, github, slack
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
-from grill_bot.models.github import Issue, IssueRef
+from grill_bot.models.github import Issue, IssueNumber, IssueRef, RepoName
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, SlackThread, ThreadTs
 from grill_bot.use_cases.on_bot_mentioned import build_transcript, on_bot_mentioned
 
@@ -34,7 +34,7 @@ def main() -> None:
     number = int(os.environ.get("GRILL_DEV_ISSUE", "6"))
 
     app = App(token=bot_token)
-    issue_ref = IssueRef(repo=repo, number=number)
+    issue_ref = IssueRef(repo=RepoName(repo), number=IssueNumber(number))
     title, body = github.fetch_issue(github_token, repo, number)
 
     # Initiate the thread first (issue linked), THEN start the session and grill — so the thread
