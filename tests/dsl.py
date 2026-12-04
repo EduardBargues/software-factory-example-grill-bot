@@ -13,19 +13,19 @@ from dataclasses import dataclass
 
 from pytest_mock import MockerFixture, MockType
 
-from grill_bot.use_case_on_bot_mentioned import (
+from grill_bot.models.domain import GrillingSession
+from grill_bot.models.github import IssueRef
+from grill_bot.models.slack import Mention
+from grill_bot.use_cases.on_bot_mentioned import (
     DONE_REACTION,
     FAILED_REACTION,
     NUDGE_MESSAGE,
     OUT_OF_SESSION_MESSAGE,
     TURN_FAILED_MESSAGE,
     WORKING_REACTION,
-    GrillingSession,
-    IssueRef,
-    Mention,
     on_bot_mentioned,
 )
-from grill_bot.use_case_poll_for_escalations import GRILL_LABEL, find_escalations
+from grill_bot.use_cases.poll_for_escalations import GRILL_LABEL, find_escalations
 
 BOT_USER_ID = "UBOT123"
 CHANNEL = "C_TEST"

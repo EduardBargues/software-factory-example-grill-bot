@@ -115,7 +115,7 @@ precision = 2
 # companion is the diff-cover hook (90% of changed lines).
 fail_under = 86
 
-# Ports & adapters boundaries, enforced deterministically (CODING_STANDARDS "Architecture").
+# Ports & adapters boundaries, enforced deterministically (CODING_STANDARDS "Architecture", ADR-0001).
 [tool.importlinter]
 root_package = "grill_bot"
 
@@ -129,11 +129,49 @@ modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "Adapters never import the use case (dependencies point inward)"
+name = "Adapter-language models are mutually independent (one technology each)"
+type = "independence"
+modules = [
+    "grill_bot.models.slack",
+    "grill_bot.models.github",
+    "grill_bot.models.claude",
+]
+
+[[tool.importlinter.contracts]]
+name = "Models are leaves (import no adapters and no use cases)"
+type = "forbidden"
+source_modules = [
+    "grill_bot.models.slack",
+    "grill_bot.models.github",
+    "grill_bot.models.claude",
+    "grill_bot.models.domain",
+]
+forbidden_modules = [
+    "grill_bot.adapters.slack",
+    "grill_bot.adapters.github",
+    "grill_bot.adapters.claude",
+    "grill_bot.use_cases.on_bot_mentioned",
+    "grill_bot.use_cases.poll_for_escalations",
+]
+
+[[tool.importlinter.contracts]]
+name = "Adapters never import use cases or the composed domain (dependencies point inward)"
 type = "forbidden"
 source_modules = [
     "grill_bot.adapters.slack",
     "grill_bot.adapters.github",
     "grill_bot.adapters.claude",
 ]
-forbidden_modules = ["grill_bot.use_case_on_bot_mentioned"]
+forbidden_modules = [
+    "grill_bot.models.domain",
+    "grill_bot.use_cases.on_bot_mentioned",
+    "grill_bot.use_cases.poll_for_escalations",
+]
+
+[[tool.importlinter.contracts]]
+name = "Use cases are mutually independent"
+type = "independence"
+modules = [
+    "grill_bot.use_cases.on_bot_mentioned",
+    "grill_bot.use_cases.poll_for_escalations",
+]

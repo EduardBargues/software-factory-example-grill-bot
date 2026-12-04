@@ -1,4 +1,4 @@
-from grill_bot.use_case_on_bot_mentioned import IssueRef
+from grill_bot.models.github import IssueRef
 from tests.dsl import Scenario, given, then, when
 
 PYTHON = "owner/python"

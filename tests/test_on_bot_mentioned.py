@@ -1,4 +1,4 @@
-from grill_bot.use_case_on_bot_mentioned import IssueRef
+from grill_bot.models.github import IssueRef
 from tests.dsl import SESSION_ID, Scenario, given, then, when
 
 THREAD = "123.456"

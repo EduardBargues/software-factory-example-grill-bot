@@ -17,14 +17,10 @@ from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
 from grill_bot.adapters import claude, github, slack
-from grill_bot.use_case_on_bot_mentioned import (
-    GrillingSession,
-    Issue,
-    IssueRef,
-    Mention,
-    build_transcript,
-    on_bot_mentioned,
-)
+from grill_bot.models.domain import GrillingSession
+from grill_bot.models.github import Issue, IssueRef
+from grill_bot.models.slack import Mention
+from grill_bot.use_cases.on_bot_mentioned import build_transcript, on_bot_mentioned
 
 
 def main() -> None:

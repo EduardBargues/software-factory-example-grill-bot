@@ -6,7 +6,8 @@ brake (for what no check can express). Grown and pruned via `/retro`.
 ## Architecture — ports & adapters
 
 - **One technology per adapter.** Each vendor (Slack, GitHub, Claude, AWS, …) lives in its own `src/grill_bot/adapters/<tech>.py`; an adapter speaks only its own technology. *(Adapter independence + inward-pointing imports are checked by import-linter — see `[tool.importlinter]`; review need not re-verify those.)*
-- **Adapters are pure functions over primitives.** They take a client/token plus plain values and return plain values — no injected callables or ports, no held state, no side effect beyond the one vendor call.
+- **Adapters are pure functions over typed models.** They take a client/token plus values typed in their own `models/<tech>` language and return those typed models — no injected callables or ports, no held state, no side effect beyond the one vendor call. An adapter parses raw vendor data into its typed models at the boundary; raw primitives never leave it. *(Adapters speak only their own `models/<tech>`; the use case bridges domain ↔ adapter — see ADR-0001.)*
+- **Models live in `models/`, grouped by the language they speak** (`models/{slack,github,claude}.py` are tech leaves; `models/domain.py` composes them). Domain concepts use nominal types, not bare `str`/`int`/`bool`; raw values are parsed into them once, at the boundary. Direction and leaf-ness are checked by import-linter — see ADR-0001.
 - **The domain orchestrates; the entry point wires.** Cross-adapter logic lives in a use-case (`use_case_*.py`) that calls the adapters; `__main__.py` owns the I/O wiring (the Socket Mode connection, composition). The domain reaches a vendor only *through* an adapter, never a vendor SDK directly for behaviour.
 - **Prefer a maintained library over a CLI subprocess** for a third-party service — unless a reason is recorded in the adapter (e.g. `adapters/claude.py` keeps `claude -p` for subscription auth).
 

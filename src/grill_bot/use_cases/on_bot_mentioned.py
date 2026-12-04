@@ -1,18 +1,19 @@
 """Use case — what the bot does when it is mentioned in a Slack thread.
 
-The orchestration layer: it holds the grilling domain (the grilling-session types and the
-transcript) and calls the pure adapter functions. The entry point hands it primitives from a
-Slack event; it decides whether to run a turn and posts the result. It knows GitHub, Slack, and
-Claude only as plain function calls.
+The orchestration layer: it holds the grilling logic and the transcript, and calls the pure
+adapter functions. The entry point hands it primitives from a Slack event; it decides whether to
+run a turn and posts the result. It knows GitHub, Slack, and Claude only as plain function calls.
 """
 
 import logging
 from contextlib import suppress
-from dataclasses import dataclass
 
 from slack_sdk import WebClient
 
 from grill_bot.adapters import claude, slack
+from grill_bot.models.domain import GrillingSession
+from grill_bot.models.github import Issue
+from grill_bot.models.slack import Mention, Message
 
 logger = logging.getLogger(__name__)
 
@@ -30,50 +31,6 @@ TURN_FAILED_MESSAGE = "Sorry — I hit an error running that turn. Mention me ag
 WORKING_REACTION = "eyes"
 DONE_REACTION = "white_check_mark"
 FAILED_REACTION = "warning"
-
-
-@dataclass(frozen=True)
-class IssueRef:
-    """Locates the GitHub issue a thread is grilling: repo as 'owner/name', plus the number."""
-
-    repo: str
-    number: int
-
-
-@dataclass(frozen=True)
-class Issue:
-    """The grilling's originating issue: its title and body."""
-
-    title: str
-    body: str
-
-
-@dataclass(frozen=True)
-class Message:
-    """One message in a grilling session's thread: its text, and whether the bot authored it."""
-
-    text: str
-    is_bot: bool
-
-
-@dataclass(frozen=True)
-class Mention:
-    """The @mention the bot reacts to, as plain primitives off the Slack event."""
-
-    channel: str
-    thread_ts: str | None
-    message_ts: str
-    text: str
-
-
-@dataclass(frozen=True)
-class GrillingSession:
-    """The link a grilling holds together: the Slack thread, the GitHub issue, and the Claude
-    session that is grilling it. The session registry is a list of these."""
-
-    thread_ts: str
-    issue: IssueRef
-    session_id: str
 
 
 def build_transcript(issue: Issue, messages: list[Message]) -> str:

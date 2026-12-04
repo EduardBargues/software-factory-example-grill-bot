@@ -8,7 +8,7 @@ already-active issue being re-opened) is the opener's job.
 """
 
 from grill_bot.adapters import github
-from grill_bot.use_case_on_bot_mentioned import IssueRef
+from grill_bot.models.github import IssueRef
 
 #: The label a child-repo issue carries to request a grilling session (home-repo ADR-0005).
 GRILL_LABEL = "agent:grill-with-docs"
