@@ -17,12 +17,11 @@ from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
 from grill_bot.adapters import claude, github, slack
-from grill_bot.models.claude import ClaudeSession, SessionId
+from grill_bot.models.claude import ClaudeSession
 from grill_bot.models.domain import GrillingSession
-from grill_bot.models.github import Issue, IssueNumber, IssueRef, RepoName
+from grill_bot.models.github import IssueNumber, IssueRef, RepoName
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, SlackThread, ThreadTs
 from grill_bot.use_cases.on_bot_mentioned import on_bot_mentioned
-from grill_bot.use_cases.open_grilling_session import build_transcript
 
 
 def main() -> None:
@@ -36,26 +35,30 @@ def main() -> None:
 
     app = App(token=bot_token)
     issue_ref = IssueRef(repo=RepoName(repo), number=IssueNumber(number))
-    title, body = github.fetch_issue(github_token, repo, number)
+    details = github.fetch_issue(github_token, issue_ref.repo, issue_ref.number)
 
     # Initiate the thread first (issue linked), THEN start the session and grill — so the thread
     # opens right away and the first questions follow once the turn is ready (#7's flow for real).
     issue_url = f"https://github.com/{repo}/issues/{number}"
-    thread_ts = slack.post_message(
-        app.client, channel, f"Grilling <{issue_url}|{repo}#{number}>: {title} — mention me here."
+    dev_channel = ChannelId(channel)
+    thread_ts = ThreadTs(
+        slack.post_message(
+            app.client,
+            dev_channel,
+            f"Grilling <{issue_url}|{repo}#{number}>: {details.title} — mention me here.",
+        )
     )
     context = (
         f"You are grilling issue {repo}#{number} to sharpen it into a spec. "
-        "Open with your first round of questions.\n\n"
-        + build_transcript(Issue(title=title, body=body))
+        f"Open with your first round of questions.\n\n# {details.title}\n\n{details.body}"
     )
     session_id, first_reply = claude.start_session(context)
-    slack.post_message(app.client, channel, first_reply, thread_ts)
+    slack.post_message(app.client, dev_channel, first_reply, thread_ts)
     sessions = [
         GrillingSession(
-            slack_thread=SlackThread(channel=ChannelId(channel), thread_ts=ThreadTs(thread_ts)),
+            slack_thread=SlackThread(channel=dev_channel, thread_ts=thread_ts),
             issue=issue_ref,
-            claude_session=ClaudeSession(id=SessionId(session_id)),
+            claude_session=ClaudeSession(id=session_id),
         )
     ]
     print(f"Opened a session in {channel} (thread {thread_ts}) for {repo}#{number}.")

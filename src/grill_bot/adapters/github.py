@@ -2,24 +2,26 @@
 
 from github import Auth, Github
 
+from grill_bot.models.github import Issue, IssueNumber, RepoName
 
-def fetch_issue(token: str, repo: str, number: int) -> tuple[str, str]:
-    """Returns an issue's (title, body). `repo` is 'owner/name'."""
+
+def fetch_issue(token: str, repo: RepoName, number: IssueNumber) -> Issue:
+    """Returns the issue's title and body. `repo` is 'owner/name'."""
     client = Github(auth=Auth.Token(token))
     try:
         issue = client.get_repo(repo).get_issue(number)
-        return issue.title, issue.body or ""
+        return Issue(title=issue.title, body=issue.body or "")
     finally:
         client.close()
 
 
-def list_issues_by_label(token: str, repo: str, label: str) -> list[int]:
+def list_issues_by_label(token: str, repo: RepoName, label: str) -> list[IssueNumber]:
     """Returns the numbers of open issues in `repo` ('owner/name') that carry `label`."""
     client = Github(auth=Auth.Token(token))
     try:
         repository = client.get_repo(repo)
         return [
-            issue.number
+            IssueNumber(issue.number)
             for issue in repository.get_issues(state="open")
             if any(issue_label.name == label for issue_label in issue.labels)
         ]
@@ -27,7 +29,7 @@ def list_issues_by_label(token: str, repo: str, label: str) -> list[int]:
         client.close()
 
 
-def swap_label(token: str, repo: str, number: int, remove: str, add: str) -> None:
+def swap_label(token: str, repo: RepoName, number: IssueNumber, remove: str, add: str) -> None:
     """Swaps one label for another on an issue — the grilling re-open guard."""
     client = Github(auth=Auth.Token(token))
     try:

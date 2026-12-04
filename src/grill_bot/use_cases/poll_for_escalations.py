@@ -8,14 +8,14 @@ already-active issue being re-opened) is the opener's job.
 """
 
 from grill_bot.adapters import github
-from grill_bot.models.github import GRILL_LABEL, IssueNumber, IssueRef, RepoName
+from grill_bot.models.github import GRILL_LABEL, IssueRef, RepoName
 
 
 def find_escalations(token: str, repos: list[str]) -> list[IssueRef]:
     """One poll pass: every issue across `repos` carrying `GRILL_LABEL`, as an `IssueRef` — the
     issues to open a grilling session for."""
     return [
-        IssueRef(repo=RepoName(repo), number=IssueNumber(number))
+        IssueRef(repo=RepoName(repo), number=number)
         for repo in repos
-        for number in github.list_issues_by_label(token, repo, GRILL_LABEL)
+        for number in github.list_issues_by_label(token, RepoName(repo), GRILL_LABEL)
     ]

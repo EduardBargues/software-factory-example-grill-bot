@@ -1,13 +1,15 @@
 """Slack adapter — pure functions over the Slack Web API. Only Slack lives here.
 
 No Bolt app and no event wiring: that is the entry point's job (it runs the websocket). These
-functions take a `WebClient` plus primitives and return primitives — nothing to inject or call.
+functions take a `WebClient` plus Slack-language identifiers and return them — nothing to inject.
 """
 
 import re
 
 from slack_sdk import WebClient
 from slack_sdk.web import SlackResponse
+
+from grill_bot.models.slack import ChannelId, MessageTs, ThreadTs
 
 _MENTION_RE = re.compile(r"<@[A-Z0-9]+>")
 
@@ -17,17 +19,19 @@ def strip_mentions(text: str) -> str:
     return _MENTION_RE.sub("", text).strip()
 
 
-def post_message(client: WebClient, channel: str, text: str, thread_ts: str | None = None) -> str:
+def post_message(
+    client: WebClient, channel: ChannelId, text: str, thread_ts: ThreadTs | None = None
+) -> MessageTs:
     """Posts a message (into a thread when `thread_ts` is given); returns its ts."""
     resp: SlackResponse = client.chat_postMessage(channel=channel, text=text, thread_ts=thread_ts)
-    return str(resp["ts"])
+    return MessageTs(str(resp["ts"]))
 
 
-def add_reaction(client: WebClient, channel: str, timestamp: str, name: str) -> None:
+def add_reaction(client: WebClient, channel: ChannelId, timestamp: MessageTs, name: str) -> None:
     """Adds an emoji reaction (e.g. 'eyes') to a message."""
     client.reactions_add(channel=channel, timestamp=timestamp, name=name)
 
 
-def remove_reaction(client: WebClient, channel: str, timestamp: str, name: str) -> None:
+def remove_reaction(client: WebClient, channel: ChannelId, timestamp: MessageTs, name: str) -> None:
     """Removes an emoji reaction from a message."""
     client.reactions_remove(channel=channel, timestamp=timestamp, name=name)

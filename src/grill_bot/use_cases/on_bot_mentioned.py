@@ -12,7 +12,7 @@ from slack_sdk import WebClient
 
 from grill_bot.adapters import claude, slack
 from grill_bot.models.domain import GrillingSession
-from grill_bot.models.slack import Mention, ThreadTs
+from grill_bot.models.slack import ChannelId, Mention, MessageTs, ThreadTs
 
 logger = logging.getLogger(__name__)
 
@@ -32,7 +32,9 @@ DONE_REACTION = "white_check_mark"
 FAILED_REACTION = "warning"
 
 
-def _swap_reaction(client: WebClient, channel: str, timestamp: str, old: str, new: str) -> None:
+def _swap_reaction(
+    client: WebClient, channel: ChannelId, timestamp: MessageTs, old: str, new: str
+) -> None:
     """Replaces one reaction with another; removing the old one is best-effort."""
     with suppress(Exception):
         slack.remove_reaction(client, channel, timestamp, old)
@@ -56,7 +58,7 @@ def on_bot_mentioned(
     In a grilling session's thread the human's message gets a `working` reaction while the turn
     runs, then `done` on success or `failed` on error — so a slow or broken turn is never silent.
     """
-    reply_ts = mention.thread_ts or mention.message_ts
+    reply_ts = mention.thread_ts or ThreadTs(mention.message_ts)
     grilling_session = _session_for(sessions, mention.thread_ts)
     if grilling_session is None:
         slack.post_message(client, mention.channel, OUT_OF_SESSION_MESSAGE, reply_ts)

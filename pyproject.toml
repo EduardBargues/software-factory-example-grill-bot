@@ -161,5 +161,6 @@ name = "Use cases are mutually independent"
 type = "independence"
 modules = [
     "grill_bot.use_cases.on_bot_mentioned",
+    "grill_bot.use_cases.open_grilling_session",
     "grill_bot.use_cases.poll_for_escalations",
 ]
