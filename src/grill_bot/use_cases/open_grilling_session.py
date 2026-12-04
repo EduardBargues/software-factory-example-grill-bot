@@ -39,13 +39,13 @@ def open_grilling_session(
     opener = f"Grilling {link}: {details.title} — mention me here to answer."
     thread_ts = ThreadTs(slack.post_message(client, channel, opener))
     context = f"# {details.title}\n\n{details.body}"
-    session_id, first_questions = claude.start_session(context)
-    slack.post_message(client, channel, first_questions, thread_ts)
+    turn = claude.start_session(context)
+    slack.post_message(client, channel, turn.reply, thread_ts)
     sessions.append(
         GrillingSession(
             slack_thread=SlackThread(channel=channel, thread_ts=thread_ts),
             issue=issue,
-            claude_session=ClaudeSession(id=session_id),
+            claude_session=ClaudeSession(id=turn.session),
         )
     )
     github.swap_label(github_token, issue.repo, issue.number, remove=Label.GRILL, add=Label.ACTIVE)

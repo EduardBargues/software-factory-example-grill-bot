@@ -11,6 +11,7 @@ from contextlib import suppress
 from slack_sdk import WebClient
 
 from grill_bot.adapters import claude, slack
+from grill_bot.models.claude import EmptyAnswerError, GrillingAnswer
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, Reaction, ThreadTs
 
@@ -58,8 +59,9 @@ def on_bot_mentioned(
     if grilling_session is None:
         slack.post_message(client, mention.channel, OUT_OF_SESSION_MESSAGE, reply_ts)
         return
-    answer = slack.strip_mentions(mention.text)
-    if not answer:
+    try:
+        answer = GrillingAnswer(slack.strip_mentions(mention.text))
+    except EmptyAnswerError:
         slack.post_message(client, mention.channel, NUDGE_MESSAGE, reply_ts)
         return
 

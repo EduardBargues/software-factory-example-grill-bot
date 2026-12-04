@@ -10,7 +10,7 @@ import json
 import shutil
 import subprocess  # nosec B404
 
-from grill_bot.models.claude import SessionId
+from grill_bot.models.claude import ClaudeGrillingTurn, GrillingAnswer, SessionId
 
 _TIMEOUT_SECONDS = 300
 _MODEL = "claude-sonnet-4-6"
@@ -23,8 +23,8 @@ def _base_cmd() -> list[str]:
     return [path, "-p", "--model", _MODEL, "--output-format", "json"]
 
 
-def start_session(context: str, timeout: int = _TIMEOUT_SECONDS) -> tuple[SessionId, str]:
-    """Starts a fresh claude session; returns (session_id, reply)."""
+def start_session(context: str, timeout: int = _TIMEOUT_SECONDS) -> ClaudeGrillingTurn:
+    """Starts a fresh claude session; returns the new session and its first reply."""
     result = subprocess.run(  # nosec B603
         _base_cmd(),
         input=context,
@@ -34,17 +34,19 @@ def start_session(context: str, timeout: int = _TIMEOUT_SECONDS) -> tuple[Sessio
         timeout=timeout,
     )
     data = json.loads(result.stdout)
-    return SessionId(str(data["session_id"])), str(data["result"])
+    return ClaudeGrillingTurn(session=SessionId(str(data["session_id"])), reply=str(data["result"]))
 
 
-def resume_session(session_id: SessionId, message: str, timeout: int = _TIMEOUT_SECONDS) -> str:
-    """Resumes an existing claude session; returns the reply.
+def resume_session(
+    session_id: SessionId, answer: GrillingAnswer, timeout: int = _TIMEOUT_SECONDS
+) -> str:
+    """Resumes an existing claude session with the human's answer; returns the reply.
 
     Tool flags (--model etc.) are re-passed because --resume does not restore them.
     """
     result = subprocess.run(  # nosec B603
         [*_base_cmd(), "--resume", session_id],
-        input=message,
+        input=answer.text,
         capture_output=True,
         text=True,
         check=True,

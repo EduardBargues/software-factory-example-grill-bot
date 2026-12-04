@@ -52,13 +52,13 @@ def main() -> None:
         f"You are grilling issue {repo}#{number} to sharpen it into a spec. "
         f"Open with your first round of questions.\n\n# {details.title}\n\n{details.body}"
     )
-    session_id, first_reply = claude.start_session(context)
-    slack.post_message(app.client, dev_channel, first_reply, thread_ts)
+    turn = claude.start_session(context)
+    slack.post_message(app.client, dev_channel, turn.reply, thread_ts)
     sessions = [
         GrillingSession(
             slack_thread=SlackThread(channel=dev_channel, thread_ts=thread_ts),
             issue=issue_ref,
-            claude_session=ClaudeSession(id=session_id),
+            claude_session=ClaudeSession(id=turn.session),
         )
     ]
     print(f"Opened a session in {channel} (thread {thread_ts}) for {repo}#{number}.")
