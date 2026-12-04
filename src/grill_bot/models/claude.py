@@ -33,8 +33,8 @@ class ClaudeSession:
 
 
 @dataclass(frozen=True)
-class ClaudeGrillingTurn:
-    """The result of opening a session: the new session and its first reply."""
+class OpenedSession:
+    """The result of starting a session: the new session and its first reply."""
 
-    session: SessionId
+    session: ClaudeSession
     reply: str

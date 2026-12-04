@@ -10,7 +10,7 @@ import json
 import shutil
 import subprocess  # nosec B404
 
-from grill_bot.models.claude import ClaudeGrillingTurn, GrillingAnswer, SessionId
+from grill_bot.models.claude import ClaudeSession, GrillingAnswer, OpenedSession, SessionId
 
 _TIMEOUT_SECONDS = 300
 _MODEL = "claude-sonnet-4-6"
@@ -23,7 +23,7 @@ def _base_cmd() -> list[str]:
     return [path, "-p", "--model", _MODEL, "--output-format", "json"]
 
 
-def start_session(context: str, timeout: int = _TIMEOUT_SECONDS) -> ClaudeGrillingTurn:
+def start_session(context: str, timeout: int = _TIMEOUT_SECONDS) -> OpenedSession:
     """Starts a fresh claude session; returns the new session and its first reply."""
     result = subprocess.run(  # nosec B603
         _base_cmd(),
@@ -34,7 +34,10 @@ def start_session(context: str, timeout: int = _TIMEOUT_SECONDS) -> ClaudeGrilli
         timeout=timeout,
     )
     data = json.loads(result.stdout)
-    return ClaudeGrillingTurn(session=SessionId(str(data["session_id"])), reply=str(data["result"]))
+    return OpenedSession(
+        session=ClaudeSession(id=SessionId(str(data["session_id"]))),
+        reply=str(data["result"]),
+    )
 
 
 def resume_session(

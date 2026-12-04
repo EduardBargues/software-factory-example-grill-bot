@@ -10,7 +10,6 @@ import re
 from slack_sdk import WebClient
 
 from grill_bot.adapters import claude, github, slack
-from grill_bot.models.claude import ClaudeSession
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.github import IssueRef, Label
 from grill_bot.models.slack import ChannelId, SlackThread, ThreadTs
@@ -45,7 +44,7 @@ def open_grilling_session(
         GrillingSession(
             slack_thread=SlackThread(channel=channel, thread_ts=thread_ts),
             issue=issue,
-            claude_session=ClaudeSession(id=turn.session),
+            claude_session=turn.session,
         )
     )
     github.swap_label(github_token, issue.repo, issue.number, remove=Label.GRILL, add=Label.ACTIVE)

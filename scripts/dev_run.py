@@ -17,7 +17,6 @@ from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
 from grill_bot.adapters import claude, github, slack
-from grill_bot.models.claude import ClaudeSession
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.github import IssueNumber, IssueRef, RepoName
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, SlackThread, ThreadTs
@@ -58,7 +57,7 @@ def main() -> None:
         GrillingSession(
             slack_thread=SlackThread(channel=dev_channel, thread_ts=thread_ts),
             issue=issue_ref,
-            claude_session=ClaudeSession(id=turn.session),
+            claude_session=turn.session,
         )
     ]
     print(f"Opened a session in {channel} (thread {thread_ts}) for {repo}#{number}.")
