@@ -10,9 +10,11 @@ adapter test. Tense by role: given → future, when → present, then → past.
 import json
 import subprocess
 from dataclasses import dataclass
+from pathlib import Path
 
 from pytest_mock import MockerFixture, MockType
 
+from grill_bot.config import GrillConfig
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.github import IssueRef, Label
@@ -32,6 +34,7 @@ MESSAGE_TS = "msg.001"  # the human's @mention message (what the bot reacts to)
 SESSION_ID = "sess-test-abc"
 GITHUB_TOKEN = "ghp-test"
 OPENER_TS = "opener.ts.001"  # ts of the opener header the bot posts to start a session
+_WORKDIR = Path("/tmp/grill-test")  # turn-test sessions never touch the fs via workdir
 
 
 @dataclass(frozen=True)
@@ -96,6 +99,7 @@ class _Given:
                 slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
                 issue=issue,
                 claude_session=ClaudeSession(id=SessionId(session_id)),
+                workdir=_WORKDIR / in_thread,
             )
         )
 
@@ -138,11 +142,10 @@ class _When:
         scenario.detected = find_escalations(GITHUB_TOKEN, repos)
 
     def the_escalation_is_opened(
-        self, scenario: Scenario, *, issue: IssueRef, default_channel: str
+        self, scenario: Scenario, *, issue: IssueRef, default_channel: str, workdir_base: Path
     ) -> None:
-        open_grilling_session(
-            scenario.client, GITHUB_TOKEN, scenario.sessions, issue, ChannelId(default_channel)
-        )
+        config = GrillConfig(default_channel=ChannelId(default_channel), workdir_base=workdir_base)
+        open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
 
 
 class _Then:
@@ -214,6 +217,10 @@ class _Then:
         opened = scenario.sessions[0]
         assert opened.issue == for_issue
         assert opened.slack_thread.channel == in_channel
+        meta = json.loads((opened.workdir / "session.json").read_text())
+        assert meta["issue"]["number"] == for_issue.number
+        assert meta["claude_session"]["id"] == SESSION_ID
+        assert meta["slack_thread"]["thread_ts"] == OPENER_TS
         scenario.grilled_issue.remove_from_labels.assert_called_once_with(Label.GRILL)
         scenario.grilled_issue.add_to_labels.assert_called_once_with(Label.ACTIVE)
 

@@ -16,6 +16,7 @@ import logging
 import os
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
@@ -23,6 +24,7 @@ from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 from slack_sdk import WebClient
 
+from grill_bot.config import GrillConfig
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, ThreadTs
 from grill_bot.use_cases.on_bot_mentioned import on_bot_mentioned
@@ -43,14 +45,14 @@ def _poll_for_escalations(
     github_token: str,
     repos: list[str],
     sessions: list[GrillingSession],
-    default_channel: ChannelId,
+    config: GrillConfig,
 ) -> None:
     """The poll loop (I/O wiring): every POLL_INTERVAL_SECONDS, detect escalations and open a
     grilling session for each. Runs on a daemon thread alongside Socket Mode."""
     while True:
         for issue in find_escalations(github_token, repos):
             logger.info("opening grilling session for %s#%s", issue.repo, issue.number)
-            open_grilling_session(client, github_token, sessions, issue, default_channel)
+            open_grilling_session(client, github_token, sessions, issue, config)
         time.sleep(POLL_INTERVAL_SECONDS)
 
 
@@ -64,7 +66,12 @@ def main() -> None:
         for r in os.environ.get("GRILL_REPOS", _DEFAULT_GRILL_REPOS).split(",")
         if r.strip()
     ]
-    default_channel = ChannelId(os.environ["GRILL_DEFAULT_CHANNEL"])
+    config = GrillConfig(
+        default_channel=ChannelId(os.environ["GRILL_DEFAULT_CHANNEL"]),
+        workdir_base=Path(
+            os.environ.get("GRILL_WORKDIR", str(Path.home() / ".grill-bot" / "sessions"))
+        ),
+    )
 
     sessions: list[GrillingSession] = []  # populated per session by the opener
     app = App(token=bot_token)
@@ -82,7 +89,7 @@ def main() -> None:
 
     threading.Thread(
         target=_poll_for_escalations,
-        args=(app.client, github_token, repos, sessions, default_channel),
+        args=(app.client, github_token, repos, sessions, config),
         name="grill-poll",
         daemon=True,
     ).start()
