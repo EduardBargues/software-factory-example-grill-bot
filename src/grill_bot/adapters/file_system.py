@@ -19,6 +19,11 @@ def copy_tree(src: Path, dst: Path) -> None:
     shutil.copytree(src, dst)
 
 
+def remove(path: Path) -> None:
+    """Recursively removes `path` if present (best-effort)."""
+    shutil.rmtree(path, ignore_errors=True)
+
+
 def write_json(path: Path, data: dict[str, object]) -> None:
     """Writes `data` as pretty JSON to `path`."""
     path.write_text(json.dumps(data, indent=2))

@@ -243,6 +243,7 @@ class _Then:
         assert meta["claude_session"]["id"] == SESSION_ID
         assert meta["slack_thread"]["thread_ts"] == OPENER_TS
         assert (opened.workdir / ".claude" / "skills" / "grilling").exists()
+        assert not (opened.workdir / "hub").exists()  # hub clone deleted after skills copied
         assert (opened.workdir / "repo").exists()
         start_cmd = scenario.claude_run.call_args.args[0]
         assert "--allowedTools" in start_cmd

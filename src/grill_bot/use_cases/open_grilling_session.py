@@ -56,10 +56,14 @@ def open_grilling_session(
     file_system.ensure_dir(workdir)
     git.clone(config.hub_url, workdir / "hub")
     file_system.copy_tree(workdir / "hub" / ".claude" / "skills", workdir / ".claude" / "skills")
+    file_system.remove(workdir / "hub")  # the hub clone was only a vehicle for its skills
     git.clone(CloneUrl(f"https://github.com/{issue.repo}.git"), workdir / "repo")
     context = (
-        "Use the /grilling skill to grill this GitHub issue into a spec — ask numbered rounds "
-        f"of questions and advance the frontier.\n\n# {details.title}\n\n{details.body}"
+        "You are a Slack grilling bot talking to a human in a thread. Use the /grilling skill to "
+        "grill this GitHub issue into a spec. For this medium: produce exactly ONE message per "
+        "turn — your numbered round of questions — then STOP; the human answers in the next turn. "
+        "Do any research inline and fold it into that message; never leave a sub-agent running or "
+        f"send a follow-up after your questions.\n\n# {details.title}\n\n{details.body}"
     )
     turn = claude.start_session(context, workdir)
     slack.post_message(client, channel, turn.reply, thread_ts)
