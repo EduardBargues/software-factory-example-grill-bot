@@ -67,7 +67,9 @@ def on_bot_mentioned(
 
     slack.add_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING)
     try:
-        reply = claude.resume_session(grilling_session.claude_session.id, answer)
+        reply = claude.resume_session(
+            grilling_session.claude_session.id, answer, grilling_session.workdir
+        )
     except Exception:
         logger.exception("grilling turn failed for %s", grilling_session.slack_thread.thread_ts)
         slack.post_message(

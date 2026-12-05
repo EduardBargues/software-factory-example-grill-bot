@@ -9,25 +9,38 @@ CLI session and needs its own credential (key via SSM, or WIF) anyway.
 import json
 import shutil
 import subprocess  # nosec B404
+from pathlib import Path
 
 from grill_bot.models.claude import ClaudeSession, GrillingAnswer, OpenedSession, SessionId
 
 _TIMEOUT_SECONDS = 300
 _MODEL = "claude-sonnet-4-6"
+# Grilling is read-only: allow reading/searching + sub-agents, nothing that can mutate the repo.
+_READ_ONLY_TOOLS = ["Read", "Grep", "Glob", "WebFetch", "Task"]
 
 
 def _base_cmd() -> list[str]:
     path = shutil.which("claude")
     if path is None:
         raise RuntimeError("claude CLI not found on PATH; install Claude Code to run turns")
-    return [path, "-p", "--model", _MODEL, "--output-format", "json"]
+    return [
+        path,
+        "-p",
+        "--model",
+        _MODEL,
+        "--output-format",
+        "json",
+        "--allowedTools",
+        *_READ_ONLY_TOOLS,
+    ]
 
 
-def start_session(context: str, timeout: int = _TIMEOUT_SECONDS) -> OpenedSession:
-    """Starts a fresh claude session; returns the new session and its first reply."""
+def start_session(context: str, cwd: Path, timeout: int = _TIMEOUT_SECONDS) -> OpenedSession:
+    """Starts a fresh claude session in `cwd`; returns the new session and its first reply."""
     result = subprocess.run(  # nosec B603
         _base_cmd(),
         input=context,
+        cwd=cwd,
         capture_output=True,
         text=True,
         check=True,
@@ -41,15 +54,16 @@ def start_session(context: str, timeout: int = _TIMEOUT_SECONDS) -> OpenedSessio
 
 
 def resume_session(
-    session_id: SessionId, answer: GrillingAnswer, timeout: int = _TIMEOUT_SECONDS
+    session_id: SessionId, answer: GrillingAnswer, cwd: Path, timeout: int = _TIMEOUT_SECONDS
 ) -> str:
-    """Resumes an existing claude session with the human's answer; returns the reply.
+    """Resumes an existing claude session in `cwd` with the human's answer; returns the reply.
 
     Tool flags (--model etc.) are re-passed because --resume does not restore them.
     """
     result = subprocess.run(  # nosec B603
         [*_base_cmd(), "--resume", session_id],
         input=answer.text,
+        cwd=cwd,
         capture_output=True,
         text=True,
         check=True,
