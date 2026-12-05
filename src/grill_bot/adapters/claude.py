@@ -29,10 +29,33 @@ def _base_cmd() -> list[str]:
         "--model",
         _MODEL,
         "--output-format",
-        "json",
+        "stream-json",
+        "--verbose",
         "--allowedTools",
         *_READ_ONLY_TOOLS,
     ]
+
+
+def _parse_stream(stdout: str) -> tuple[SessionId, str]:
+    """Parses `stream-json` output: the session id, plus every assistant text block joined.
+
+    A turn can emit several assistant messages (the skill may run a sub-agent); joining them all
+    here means none is dropped. Live streaming of these blocks to Slack is #46 (slice 2).
+    """
+    session_id = ""
+    blocks: list[str] = []
+    for raw in stdout.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        event = json.loads(line)
+        if event.get("type") == "assistant":
+            for part in event.get("message", {}).get("content", []):
+                if part.get("type") == "text":
+                    blocks.append(str(part.get("text", "")))
+        elif event.get("type") == "result":
+            session_id = str(event.get("session_id", ""))
+    return SessionId(session_id), "\n\n".join(blocks)
 
 
 def start_session(context: str, cwd: Path, timeout: int = _TIMEOUT_SECONDS) -> OpenedSession:
@@ -46,11 +69,8 @@ def start_session(context: str, cwd: Path, timeout: int = _TIMEOUT_SECONDS) -> O
         check=True,
         timeout=timeout,
     )
-    data = json.loads(result.stdout)
-    return OpenedSession(
-        session=ClaudeSession(id=SessionId(str(data["session_id"]))),
-        reply=str(data["result"]),
-    )
+    session_id, reply = _parse_stream(result.stdout)
+    return OpenedSession(session=ClaudeSession(id=session_id), reply=reply)
 
 
 def resume_session(
@@ -69,5 +89,5 @@ def resume_session(
         check=True,
         timeout=timeout,
     )
-    data = json.loads(result.stdout)
-    return str(data["result"])
+    _, reply = _parse_stream(result.stdout)
+    return reply

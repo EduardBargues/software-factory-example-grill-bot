@@ -69,6 +69,21 @@ def _fake_git_clone(cmd: list[str], **_kwargs: object) -> None:
         into.mkdir(parents=True, exist_ok=True)
 
 
+def _stream_json(reply: str) -> str:
+    """Fake `claude -p --output-format stream-json` stdout: init, one assistant block, result."""
+    return "\n".join(
+        [
+            json.dumps({"type": "system", "subtype": "init", "session_id": SESSION_ID}),
+            json.dumps(
+                {"type": "assistant", "message": {"content": [{"type": "text", "text": reply}]}}
+            ),
+            json.dumps(
+                {"type": "result", "subtype": "success", "session_id": SESSION_ID, "result": reply}
+            ),
+        ]
+    )
+
+
 class Scenario:
     """Holds a test's mocks and state; only the DSL touches them, never a test body.
 
@@ -85,9 +100,7 @@ class Scenario:
         # Claude: shelled out via subprocess — mock the subprocess; the adapter parses its stdout.
         mocker.patch("grill_bot.adapters.claude.shutil.which", return_value="/usr/bin/claude")
         self.claude_run: MockType = mocker.patch("grill_bot.adapters.claude.subprocess.run")
-        self.claude_run.return_value = mocker.MagicMock(
-            stdout=json.dumps({"result": "", "session_id": SESSION_ID})
-        )
+        self.claude_run.return_value = mocker.MagicMock(stdout=_stream_json(""))
         # GitHub: the adapter constructs a PyGithub client — mock the class; the adapter runs.
         self.github: MockType = mocker.patch("grill_bot.adapters.github.Github")
         self.github.return_value.get_repo.return_value.get_issues.return_value = []
@@ -120,9 +133,7 @@ class _Given:
         )
 
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
-        scenario.claude_run.return_value.stdout = json.dumps(
-            {"result": reply, "session_id": SESSION_ID}
-        )
+        scenario.claude_run.return_value.stdout = _stream_json(reply)
 
     def claude_will_fail(self, scenario: Scenario) -> None:
         scenario.claude_run.side_effect = subprocess.CalledProcessError(1, "claude")
