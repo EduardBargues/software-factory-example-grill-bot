@@ -6,6 +6,18 @@ OTHER_THREAD_TS = "999.999"
 ISSUE_REF = IssueRef(repo=RepoName("owner/repo"), number=IssueNumber(42))
 
 
+def test_when_the_first_mention_starts_the_grilling(scenario: Scenario) -> None:
+    given.a_pending_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+    given.claude_will_reply(scenario, "What problem does this solve?")
+    when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="let's start")
+    then.the_grilling_started(
+        scenario,
+        "What problem does this solve?",
+        in_thread=THREAD_TS,
+        with_session_id=SESSION_ID,
+    )
+
+
 def test_when_mentioned_in_an_owned_thread(scenario: Scenario) -> None:
     given.an_active_grilling_session(
         scenario,
