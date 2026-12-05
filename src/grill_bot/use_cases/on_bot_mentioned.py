@@ -1,19 +1,23 @@
 """Use case — what the bot does when it is mentioned in a Slack thread.
 
-The orchestration layer: it holds the grilling logic and the transcript, and calls the pure
-adapter functions. The entry point hands it primitives from a Slack event; it decides whether to
-run a turn and posts the result. It knows GitHub, Slack, and Claude only as plain function calls.
+The orchestration layer: it holds the grilling logic and calls the pure adapter functions. The
+first mention in a session's thread *starts* the Claude session (seeded with the issue); later
+mentions *resume* it with the human's answer. Either way the turn streams live into the thread,
+addressed to the human who mentioned the bot, so the questions land as Claude asks them (#46).
 """
 
 import logging
+from collections.abc import Callable
 from contextlib import suppress
+from dataclasses import replace
 
 from slack_sdk import WebClient
 
-from grill_bot.adapters import claude, slack
-from grill_bot.models.claude import EmptyAnswerError, GrillingAnswer
+from grill_bot.adapters import claude, github, slack
+from grill_bot.models.claude import ClaudeSession, EmptyAnswerError, GrillingAnswer
 from grill_bot.models.domain import GrillingSession
-from grill_bot.models.slack import ChannelId, Mention, MessageTs, Reaction, ThreadTs
+from grill_bot.models.github import Issue
+from grill_bot.models.slack import ChannelId, Mention, MessageTs, Reaction, StreamHandle, ThreadTs
 
 logger = logging.getLogger(__name__)
 
@@ -28,13 +32,104 @@ NUDGE_MESSAGE = (
 TURN_FAILED_MESSAGE = "Sorry — I hit an error running that turn. Mention me again to retry."
 
 
-def _swap_reaction(
-    client: WebClient, channel: ChannelId, timestamp: MessageTs, old: Reaction, new: Reaction
+def on_bot_mentioned(
+    client: WebClient,
+    github_token: str,
+    sessions: list[GrillingSession],
+    mention: Mention,
 ) -> None:
-    """Replaces one reaction with another; removing the old one is best-effort."""
-    with suppress(Exception):
-        slack.remove_reaction(client, channel, timestamp, old)
-    slack.add_reaction(client, channel, timestamp, new)
+    """Starts or resumes the mentioned thread's grilling; replies inline if there's no session.
+
+    The first mention in a session starts the grilling (seeded by the issue); later mentions resume
+    it with the human's answer. Out of a session gets a short inline reply instead of a turn.
+    """
+    reply_ts = mention.thread_ts or ThreadTs(mention.message_ts)
+    session = _session_for(sessions, mention.thread_ts)
+    if session is None:
+        slack.post_message(client, mention.channel, OUT_OF_SESSION_MESSAGE, reply_ts)
+        return
+    claude_session = session.claude_session
+    if claude_session is None:
+        _start_grilling(client, github_token, sessions, session, mention)
+    else:
+        _resume_grilling(client, session, claude_session, mention)
+
+
+def _start_grilling(
+    client: WebClient,
+    github_token: str,
+    sessions: list[GrillingSession],
+    session: GrillingSession,
+    mention: Mention,
+) -> None:
+    """First mention: seed a fresh Claude session from the issue and record it on the session."""
+    issue = github.fetch_issue(github_token, session.issue.repo, session.issue.number)
+
+    def run(on_chunk: claude.OnChunk) -> None:
+        opened = claude.start_session(_seed(issue), session.workdir, on_chunk)
+        _replace(sessions, session, replace(session, claude_session=opened.session))
+
+    _stream_turn(client, mention, session.slack_thread.thread_ts, run)
+
+
+def _resume_grilling(
+    client: WebClient,
+    session: GrillingSession,
+    claude_session: ClaudeSession,
+    mention: Mention,
+) -> None:
+    """Later mention: resume with the human's answer, or nudge if it was just the bot's name."""
+    reply_ts = mention.thread_ts or ThreadTs(mention.message_ts)
+    try:
+        answer = GrillingAnswer(slack.strip_mentions(mention.text))
+    except EmptyAnswerError:
+        slack.post_message(client, mention.channel, NUDGE_MESSAGE, reply_ts)
+        return
+
+    def run(on_chunk: claude.OnChunk) -> None:
+        claude.resume_session(claude_session.id, answer, session.workdir, on_chunk)
+
+    _stream_turn(client, mention, session.slack_thread.thread_ts, run)
+
+
+def _stream_turn(
+    client: WebClient,
+    mention: Mention,
+    thread_ts: ThreadTs,
+    run: Callable[[claude.OnChunk], None],
+) -> None:
+    """Runs one turn while streaming it live to the mentioner: react WORKING, stream, then DONE.
+
+    On error the stream is finalized, a failure note is posted, and the reaction swaps to FAILED —
+    so a slow or broken turn is never silent.
+    """
+    slack.add_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING)
+    handle = slack.start_stream(client, mention.channel, thread_ts, mention.user, mention.team)
+    try:
+        run(_appender(client, handle))
+    except Exception:
+        logger.exception("grilling turn failed for %s", thread_ts)
+        slack.stop_stream(client, handle)
+        slack.post_message(client, mention.channel, TURN_FAILED_MESSAGE, thread_ts)
+        _swap_reaction(
+            client, mention.channel, mention.message_ts, Reaction.WORKING, Reaction.FAILED
+        )
+        return
+    slack.stop_stream(client, handle)
+    _swap_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING, Reaction.DONE)
+
+
+def _appender(client: WebClient, handle: StreamHandle) -> claude.OnChunk:
+    """An `OnChunk` that appends each assistant block (blank-line separated) to the live stream."""
+    return lambda text: slack.append_stream(client, handle, f"{text}\n\n")
+
+
+def _seed(issue: Issue) -> str:
+    """The first turn's prompt: run the /grilling skill against the issue it opened for."""
+    return (
+        "Use the /grilling skill to grill this GitHub issue into a spec.\n\n"
+        f"# {issue.title}\n\n{issue.body}"
+    )
 
 
 def _session_for(
@@ -44,40 +139,15 @@ def _session_for(
     return next((s for s in sessions if s.slack_thread.thread_ts == thread_ts), None)
 
 
-def on_bot_mentioned(
-    client: WebClient,
-    sessions: list[GrillingSession],
-    mention: Mention,
+def _swap_reaction(
+    client: WebClient, channel: ChannelId, timestamp: MessageTs, old: Reaction, new: Reaction
 ) -> None:
-    """Resumes the mentioned thread's claude session; replies inline if there's no session there.
+    """Replaces one reaction with another; removing the old one is best-effort."""
+    with suppress(Exception):
+        slack.remove_reaction(client, channel, timestamp, old)
+    slack.add_reaction(client, channel, timestamp, new)
 
-    In a grilling session's thread the human's message gets a `working` reaction while the turn
-    runs, then `done` on success or `failed` on error — so a slow or broken turn is never silent.
-    """
-    reply_ts = mention.thread_ts or ThreadTs(mention.message_ts)
-    grilling_session = _session_for(sessions, mention.thread_ts)
-    if grilling_session is None:
-        slack.post_message(client, mention.channel, OUT_OF_SESSION_MESSAGE, reply_ts)
-        return
-    try:
-        answer = GrillingAnswer(slack.strip_mentions(mention.text))
-    except EmptyAnswerError:
-        slack.post_message(client, mention.channel, NUDGE_MESSAGE, reply_ts)
-        return
 
-    slack.add_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING)
-    try:
-        reply = claude.resume_session(
-            grilling_session.claude_session.id, answer, grilling_session.workdir
-        )
-    except Exception:
-        logger.exception("grilling turn failed for %s", grilling_session.slack_thread.thread_ts)
-        slack.post_message(
-            client, mention.channel, TURN_FAILED_MESSAGE, grilling_session.slack_thread.thread_ts
-        )
-        _swap_reaction(
-            client, mention.channel, mention.message_ts, Reaction.WORKING, Reaction.FAILED
-        )
-        return
-    slack.post_message(client, mention.channel, reply, grilling_session.slack_thread.thread_ts)
-    _swap_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING, Reaction.DONE)
+def _replace(sessions: list[GrillingSession], old: GrillingSession, new: GrillingSession) -> None:
+    """Swaps `old` for `new` in the registry in place (the session is frozen, so we replace it)."""
+    sessions[sessions.index(old)] = new

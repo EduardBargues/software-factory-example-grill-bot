@@ -9,6 +9,7 @@ Env (.env): SLACK_BOT_TOKEN, SLACK_APP_TOKEN, GITHUB_TOKEN, GRILL_DEV_CHANNEL (w
 the opener). Optional: GRILL_DEV_REPO (owner/name to poll; defaults to this repo).
 """
 
+import logging
 import os
 
 from dotenv import load_dotenv
@@ -20,6 +21,7 @@ _DEFAULT_DEV_REPO = "EduardBargues/software-factory-example-grill-bot"
 
 
 def main() -> None:
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(name)s %(levelname)s %(message)s")
     load_dotenv(override=False)
     os.environ.setdefault("GRILL_DEFAULT_CHANNEL", os.environ["GRILL_DEV_CHANNEL"])
     os.environ.setdefault("GRILL_REPOS", os.environ.get("GRILL_DEV_REPO", _DEFAULT_DEV_REPO))

@@ -9,6 +9,8 @@ from typing import NewType
 ChannelId = NewType("ChannelId", str)
 ThreadTs = NewType("ThreadTs", str)
 MessageTs = NewType("MessageTs", str)
+UserId = NewType("UserId", str)
+TeamId = NewType("TeamId", str)
 
 
 class Reaction(StrEnum):
@@ -28,10 +30,24 @@ class SlackThread:
 
 
 @dataclass(frozen=True)
+class StreamHandle:
+    """A live streaming message, located by its channel and ts; what append/stop act on."""
+
+    channel: ChannelId
+    ts: MessageTs
+
+
+@dataclass(frozen=True)
 class Mention:
-    """The @mention the bot reacts to, read off a Slack event."""
+    """The @mention the bot reacts to, read off a Slack event.
+
+    `user`/`team` identify who sent it — the recipient a live stream is addressed to
+    (chat.startStream requires both when streaming into a channel).
+    """
 
     channel: ChannelId
     thread_ts: ThreadTs | None
     message_ts: MessageTs
     text: str
+    user: UserId
+    team: TeamId

@@ -9,7 +9,15 @@ import re
 from slack_sdk import WebClient
 from slack_sdk.web import SlackResponse
 
-from grill_bot.models.slack import ChannelId, MessageTs, Reaction, ThreadTs
+from grill_bot.models.slack import (
+    ChannelId,
+    MessageTs,
+    Reaction,
+    StreamHandle,
+    TeamId,
+    ThreadTs,
+    UserId,
+)
 
 _MENTION_RE = re.compile(r"<@[A-Z0-9]+>")
 
@@ -25,6 +33,38 @@ def post_message(
     """Posts a message (into a thread when `thread_ts` is given); returns its ts."""
     resp: SlackResponse = client.chat_postMessage(channel=channel, text=text, thread_ts=thread_ts)
     return MessageTs(str(resp["ts"]))
+
+
+def start_stream(
+    client: WebClient,
+    channel: ChannelId,
+    thread_ts: ThreadTs,
+    recipient_user: UserId,
+    recipient_team: TeamId,
+) -> StreamHandle:
+    """Opens a live streaming message in a thread; returns the handle append/stop act on.
+
+    Streaming lets the human watch a turn unfold — the grilling questions land as Claude asks
+    them, not only at the end (#46). chat.startStream requires the recipient user and their team
+    when streaming into a channel; those come from the mention that triggered the turn.
+    """
+    resp: SlackResponse = client.chat_startStream(
+        channel=channel,
+        thread_ts=thread_ts,
+        recipient_user_id=recipient_user,
+        recipient_team_id=recipient_team,
+    )
+    return StreamHandle(channel=channel, ts=MessageTs(str(resp["ts"])))
+
+
+def append_stream(client: WebClient, handle: StreamHandle, markdown_text: str) -> None:
+    """Appends a chunk of text to a live streaming message."""
+    client.chat_appendStream(channel=handle.channel, ts=handle.ts, markdown_text=markdown_text)
+
+
+def stop_stream(client: WebClient, handle: StreamHandle) -> None:
+    """Finalizes a live streaming message; no more chunks can be appended after this."""
+    client.chat_stopStream(channel=handle.channel, ts=handle.ts)
 
 
 def add_reaction(

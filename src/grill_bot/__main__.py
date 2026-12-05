@@ -27,7 +27,7 @@ from slack_sdk import WebClient
 from grill_bot.config import GrillConfig
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.git import CloneUrl
-from grill_bot.models.slack import ChannelId, Mention, MessageTs, ThreadTs
+from grill_bot.models.slack import ChannelId, Mention, MessageTs, TeamId, ThreadTs, UserId
 from grill_bot.use_cases.on_bot_mentioned import on_bot_mentioned
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
 from grill_bot.use_cases.poll_for_escalations import find_escalations
@@ -82,15 +82,17 @@ def main() -> None:
     app = App(token=bot_token)
 
     @app.event("app_mention")
-    def handle_mention(event: dict[str, Any]) -> None:
+    def handle_mention(event: dict[str, Any], context: dict[str, Any]) -> None:
         raw_thread_ts = event.get("thread_ts")
         mention = Mention(
             channel=ChannelId(str(event.get("channel") or "")),
             thread_ts=ThreadTs(str(raw_thread_ts)) if raw_thread_ts else None,
             message_ts=MessageTs(str(event.get("ts") or "")),
             text=str(event.get("text") or ""),
+            user=UserId(str(event.get("user") or "")),
+            team=TeamId(str(context.get("team_id") or event.get("team") or "")),
         )
-        on_bot_mentioned(app.client, sessions, mention)
+        on_bot_mentioned(app.client, github_token, sessions, mention)
 
     threading.Thread(
         target=_poll_for_escalations,

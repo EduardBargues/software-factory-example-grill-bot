@@ -15,9 +15,12 @@ from grill_bot.models.slack import SlackThread
 @dataclass(frozen=True)
 class GrillingSession:
     """The link a grilling holds together: the Slack thread, the GitHub issue, the Claude session
-    grilling it, and the on-disk working dir it runs in. The registry is a list of these."""
+    grilling it, and the on-disk working dir it runs in. The registry is a list of these.
+
+    `claude_session` is None until the first mention in the thread kicks the grilling off — the
+    opener only posts an invite and prepares the workdir; Claude starts when a human replies."""
 
     slack_thread: SlackThread
     issue: IssueRef
-    claude_session: ClaudeSession
+    claude_session: ClaudeSession | None
     workdir: Path
