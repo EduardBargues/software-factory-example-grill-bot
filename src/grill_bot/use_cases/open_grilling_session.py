@@ -58,12 +58,12 @@ def open_grilling_session(
     file_system.copy_tree(workdir / "hub" / ".claude" / "skills", workdir / ".claude" / "skills")
     file_system.remove(workdir / "hub")  # the hub clone was only a vehicle for its skills
     git.clone(CloneUrl(f"https://github.com/{issue.repo}.git"), workdir / "repo")
+    # The /grilling skill can emit several messages per turn (it dispatches a sub-agent); `claude
+    # -p` returns only the final one, so the questions can be dropped. The real fix is streaming
+    # the whole turn to Slack (#46). Until then, keep the seed simple — just run the skill.
     context = (
-        "You are a Slack grilling bot talking to a human in a thread. Use the /grilling skill to "
-        "grill this GitHub issue into a spec. For this medium: produce exactly ONE message per "
-        "turn — your numbered round of questions — then STOP; the human answers in the next turn. "
-        "Do any research inline and fold it into that message; never leave a sub-agent running or "
-        f"send a follow-up after your questions.\n\n# {details.title}\n\n{details.body}"
+        "Use the /grilling skill to grill this GitHub issue into a spec.\n\n"
+        f"# {details.title}\n\n{details.body}"
     )
     turn = claude.start_session(context, workdir)
     slack.post_message(client, channel, turn.reply, thread_ts)
