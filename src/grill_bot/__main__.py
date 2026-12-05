@@ -12,7 +12,6 @@ now that the opener writes it, so a per-thread lock is still owed (#18). In a co
 `.env`, so `load_dotenv` is a no-op and injected env vars win.
 """
 
-import json
 import logging
 import os
 import threading
@@ -40,6 +39,8 @@ POLL_INTERVAL_SECONDS = 60
 _DEFAULT_GRILL_REPOS = (
     "EduardBargues/software-factory-example-python,EduardBargues/software-factory-example-terraform"
 )
+# The hub repo whose .claude/skills the bot clones per session (default branch, no pin — ADR-0001).
+_DEFAULT_HUB_REPO = "EduardBargues/software-factory-example-home-repo"
 
 
 def _poll_for_escalations(
@@ -68,7 +69,7 @@ def main() -> None:
         for r in os.environ.get("GRILL_REPOS", _DEFAULT_GRILL_REPOS).split(",")
         if r.strip()
     ]
-    hub_repo = json.loads(Path("skills-lock.json").read_text())["homeRepo"]["repo"]
+    hub_repo = os.environ.get("GRILL_HUB_REPO", _DEFAULT_HUB_REPO)
     config = GrillConfig(
         default_channel=ChannelId(os.environ["GRILL_DEFAULT_CHANNEL"]),
         workdir_base=Path(
