@@ -57,6 +57,7 @@ max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
 "scripts/*" = ["T201"]  # scripts are CLIs; print is their output channel
+"scripts/local_explore.py" = ["T201", "E501"]  # prompt lines copied verbatim from agent-explore.yml
 "tests/*" = ["ANN"]     # test functions carry no annotations by convention
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
