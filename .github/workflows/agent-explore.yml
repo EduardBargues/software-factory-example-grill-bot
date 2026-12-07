@@ -1,8 +1,8 @@
 # agent:explore — the factory's read-only front door (factory SPEC D6, stories 2, 3, 17).
 # The `agent:explore` label is applied by hand (a human triage decision — no
 # auto-labelling). A read-only run investigates the issue and posts a ~20-line verdict.
-# Issue text is treated as data, not instructions. On a `VERDICT: easy-call`, the run
-# auto-advances by applying `agent:implement`; other verdicts stop for a human.
+# Issue text is treated as data, not instructions. Every verdict stops for a human: the
+# run posts its verdict and names the next-step label, but a person applies it (no auto-advance).
 name: agent-explore
 
 on:
@@ -173,19 +173,18 @@ jobs:
               body,
             });
 
-      # Auto-advance: on an easy-call verdict, enter the implement stage. Applied
-      # via FACTORY_PAT so the `labeled` event triggers agent-implement. Other
-      # verdicts (needs-a-human / blocked) stop here for a human to decide.
-      # Auto-advance / escalate based on the verdict (via FACTORY_PAT so the label
-      # events trigger downstream workflows):
-      #   easy-call     → apply agent:implement (enter the implement stage)
-      #   needs-a-human → comment the next move: apply agent:grill-with-docs to open a
-      #                   grilling session (grill-bot polls that label). The human decides.
-      #   blocked       → stop; a human resolves the blocker.
-      - name: Advance or escalate on the verdict
+      # Guidance only — the run never applies a trigger label itself. Every stage
+      # advancement is a human applying the label by hand (no auto-advance), while the
+      # local SF is introduced (home-repo#26; grill-bot wayfinder T3). Uses the scoped
+      # GITHUB_TOKEN, not FACTORY_PAT: nothing here labels and comments trigger nothing,
+      # so the broad PAT is no longer needed (least privilege).
+      #   easy-call     → comment: ready; a human applies agent:implement
+      #   needs-a-human → comment: a human may apply agent:grill-with-docs, or pick it up
+      #   blocked       → stop; a human resolves the blocker
+      - name: Post next-step guidance on the verdict
         if: steps.explore.outcome == 'success'
         env:
-          GH_TOKEN: ${{ secrets.FACTORY_PAT }}
+          GH_TOKEN: ${{ github.token }}
           VERDICT: ${{ steps.explore.outputs.response }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
@@ -194,8 +193,9 @@ jobs:
           verdict="$(printf '%s\n' "$VERDICT" | grep -ioE 'VERDICT:[[:space:]]*(easy-call|needs-a-human|blocked)' | tail -n1 || true)"
           echo "verdict: ${verdict:-<none>}"
           if printf '%s' "$verdict" | grep -qi 'easy-call'; then
-            echo "easy-call — advancing to implement"
-            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "agent:implement"
+            echo "easy-call — inviting a human to advance (no auto-label)"
+            gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
+              --body "✅ **easy-call** — well-scoped and ready to implement. Apply the \`agent:implement\` label to enter the implement stage. (Advancement is manual — the factory no longer auto-advances.)"
           elif printf '%s' "$verdict" | grep -qi 'needs-a-human'; then
             echo "needs-a-human — suggesting a grilling session"
             gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
