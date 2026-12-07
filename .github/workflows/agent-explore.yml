@@ -1,6 +1,6 @@
 # agent:explore — the factory's read-only front door (factory SPEC D6, stories 2, 3, 17).
-# The `agent:explore` label is applied by auto-label (collaborator-opened issues) or
-# by hand. A read-only run investigates the issue and posts a ~20-line verdict.
+# The `agent:explore` label is applied by hand (a human triage decision — no
+# auto-labelling). A read-only run investigates the issue and posts a ~20-line verdict.
 # Issue text is treated as data, not instructions. On a `VERDICT: easy-call`, the run
 # auto-advances by applying `agent:implement`; other verdicts stop for a human.
 name: agent-explore

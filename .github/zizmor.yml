@@ -15,5 +15,4 @@ rules:
     # These callers invoke the hub's reusable workflows, which run the shared factory
     # logic and need the caller's secrets; `secrets: inherit` is the intended wiring.
     ignore:
-      - auto-label.yml
       - morning-rebase.yml
