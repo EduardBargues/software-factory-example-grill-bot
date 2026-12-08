@@ -22,11 +22,20 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Gate: authorize the labeler AND skip if the ticket has an open (cross-repo)
-  # blocker (ADR-0004). explore runs only when this passes, so a blocked ticket
-  # never explores or auto-chains.
+  # Gate: authorize the labeler, skip if the ticket is owned by the LOCAL runner
+  # (sf:local), AND skip if it has an open (cross-repo) blocker (ADR-0004). explore
+  # runs only when this passes, so a blocked or locally-owned ticket never explores.
   gate:
-    if: github.event.label.name == 'agent:explore'
+    # Owner axis (T3 #51 / ADR-0006): sf:local routes the ticket to the local explore
+    # runner (its poller acts on sf:local + agent:explore — T9 #60), so the cloud gate
+    # skips it — cloud and local never both fire. Purely additive: a cloud-default ticket
+    # carries no sf:local label, so this leaves its behaviour unchanged. Silent skip (no
+    # comment): the local runner owns it, a "skipped" note would be noise. Relies on
+    # owner-first labelling (sf:local before agent:explore) so the owner is already on
+    # the issue for the triggering `labeled` event.
+    if: >-
+      github.event.label.name == 'agent:explore' &&
+      !contains(github.event.issue.labels.*.name, 'sf:local')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
