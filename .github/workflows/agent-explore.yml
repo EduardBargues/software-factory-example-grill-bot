@@ -173,33 +173,49 @@ jobs:
               body,
             });
 
-      # Guidance only — the run never applies a trigger label itself. Every stage
-      # advancement is a human applying the label by hand (no auto-advance), while the
-      # local SF is introduced (home-repo#26; grill-bot wayfinder T3). Uses the scoped
-      # GITHUB_TOKEN, not FACTORY_PAT: nothing here labels and comments trigger nothing,
-      # so the broad PAT is no longer needed (least privilege).
+      # Apply the verdict labels AND post next-step guidance (wayfinder T5 #53). Labels
+      # are a SIGNAL for humans, never a trigger: the run never applies a stage label
+      # itself (no auto-advance — T3 #51). Uses the scoped GITHUB_TOKEN (least privilege):
+      # GITHUB_TOKEN-applied labels don't cascade into new workflow runs, and the gate
+      # filters all but `agent:explore` anyway, so sf:*/verdict:* are inert by construction.
+      #   provenance → stamp sf:github (this run is the cloud factory; T3 owner axis)
+      #   verdict    → verdict:<value>, swapped not stacked (drop any stale verdict:* first)
       #   easy-call     → comment: ready; a human applies agent:implement
       #   needs-a-human → comment: a human may apply agent:grill-with-docs, or pick it up
-      #   blocked       → stop; a human resolves the blocker
-      - name: Post next-step guidance on the verdict
+      #   blocked       → label only; the full verdict comment already explains it
+      - name: Apply verdict labels and post next-step guidance
         if: steps.explore.outcome == 'success'
         env:
           GH_TOKEN: ${{ github.token }}
           VERDICT: ${{ steps.explore.outputs.response }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
-          # The agent may wrap the verdict in backticks (`VERDICT: easy-call`), so
-          # extract the token itself instead of anchoring on the start of the line.
-          verdict="$(printf '%s\n' "$VERDICT" | grep -ioE 'VERDICT:[[:space:]]*(easy-call|needs-a-human|blocked)' | tail -n1 || true)"
-          echo "verdict: ${verdict:-<none>}"
-          if printf '%s' "$verdict" | grep -qi 'easy-call'; then
-            echo "easy-call — inviting a human to advance (no auto-label)"
-            gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
-              --body "✅ **easy-call** — well-scoped and ready to implement. Apply the \`agent:implement\` label to enter the implement stage. (Advancement is manual — the factory no longer auto-advances.)"
-          elif printf '%s' "$verdict" | grep -qi 'needs-a-human'; then
-            echo "needs-a-human — suggesting a grilling session"
-            gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
-              --body "🧑‍🏫 **Needs a human.** If a grilling session would sharpen this ticket, apply the \`agent:grill-with-docs\` label — the grill-bot opens a Slack thread and grills it, then feeds a spec back. Otherwise, pick it up by hand."
-          else
-            echo "not easy-call — leaving for a human"
+          # Parse the final verdict value robustly: the agent may wrap it in backticks
+          # or leak a preamble before the Request heading (observed with haiku), so scan
+          # for every `VERDICT: <value>` and take the last match.
+          value="$(printf '%s\n' "$VERDICT" \
+            | grep -ioE 'VERDICT:[[:space:]]*(easy-call|needs-a-human|blocked)' \
+            | grep -ioE '(easy-call|needs-a-human|blocked)' | tail -n1 || true)"
+          echo "verdict: ${value:-<none>}"
+
+          if [ -n "$value" ]; then
+            # Provenance (T3 owner axis): this run is the cloud factory — stamp sf:github.
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "sf:github" || true
+            # Verdict label: swap, don't stack — drop any stale verdict:* before adding.
+            for v in easy-call needs-a-human blocked; do
+              [ "$v" = "$value" ] || gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
+                --remove-label "verdict:$v" >/dev/null 2>&1 || true
+            done
+            gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "verdict:$value" || true
           fi
+
+          case "$value" in
+            easy-call)
+              gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
+                --body "✅ **easy-call** — well-scoped and ready to implement. Apply the \`agent:implement\` label to enter the implement stage. (Advancement is manual — the factory no longer auto-advances.)" ;;
+            needs-a-human)
+              gh issue comment "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
+                --body "🧑‍🏫 **Needs a human.** If a grilling session would sharpen this ticket, apply the \`agent:grill-with-docs\` label — the grill-bot opens a Slack thread and grills it, then feeds a spec back. Otherwise, pick it up by hand." ;;
+            *)
+              echo "no actionable verdict value (blocked or unparsed) — the full verdict comment stands; leaving for a human" ;;
+          esac
