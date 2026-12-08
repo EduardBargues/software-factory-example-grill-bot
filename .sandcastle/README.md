@@ -29,6 +29,32 @@ node run-explore.mjs <issue-number> --repo owner/name  # cross-repo
   matching `verdict:*` label (swap-don't-stack). It **never** applies `agent:implement` —
   that would trip the live cloud implementer (coexistence, wayfinder T3 #51).
 
+## Trigger it automatically (poller)
+
+Wayfinder **T9** (#60). Instead of invoking the runner by hand, run the **poller** — it
+reacts to a human applying labels, the way the cloud runner reacts to `agent:explore`, but
+with **no inbound exposure** (it polls with outbound `gh`, it is not a webhook or a
+self-hosted Actions runner — corporate-workstation posture).
+
+```bash
+node poll-explore.mjs                         # watch this repo every 60s; Ctrl-C to stop
+node poll-explore.mjs --interval 120          # poll every 120s
+node poll-explore.mjs --once                  # single pass (testing / a cron tick), then exit
+node poll-explore.mjs --repo owner/name       # cross-repo
+```
+
+Each tick it finds open issues labelled **`sf:local` + `agent:explore`** with **no
+`verdict:*`** yet, and runs explore on each (auto-posting, via `run-explore.mjs --post`):
+
+- **You route a ticket here by applying `sf:local`** (the owner axis, T3 #51) alongside
+  `agent:explore`. No `sf:local` → the cloud runner handles it instead.
+- **Auto-post.** Explore's verdict is inert (triggers nothing), so the poller posts it like
+  the cloud does — the dry-run review gate is reserved for runners that emit *code*.
+- **Dedup** is the `verdict:*` label: once stamped, the issue drops out next tick. Re-run by
+  clearing it. (A failed/unparseable run won't loop within the process either.)
+- **Blocked tickets are skipped silently** (open dependency blockers, ADR-0004): logged to
+  the console, no comment, no label; picked up again automatically once blockers close.
+
 ## Auth — a token in the environment, not your Keychain
 
 The Seatbelt sandbox gets a fresh `$HOME` and **cannot reach the host macOS Keychain**, so
