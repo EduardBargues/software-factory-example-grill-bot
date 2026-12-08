@@ -23,7 +23,17 @@ concurrency:
 
 jobs:
   implement:
-    if: github.event.label.name == 'agent:implement'
+    # Owner axis (T3 #51 / ADR-0006): sf:local routes the ticket to the LOCAL
+    # implement runner, so the cloud gate skips it — cloud and local never both
+    # write (double PRs / double commits). agent-implement triggers on issues, so
+    # this reads the issue's labels (same as the explore gate). Purely additive: a
+    # cloud-default ticket carries no sf:local label, so its behaviour is unchanged
+    # (backward-compatible, ADR-0006). Silent skip (no comment): the local runner
+    # owns it. Relies on owner-first labelling (sf:local before agent:implement).
+    # See T11 #66 / ADR-0008.
+    if: >-
+      github.event.label.name == 'agent:implement' &&
+      !contains(github.event.issue.labels.*.name, 'sf:local')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
