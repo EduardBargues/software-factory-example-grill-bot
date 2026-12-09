@@ -14,7 +14,7 @@ Read before proposing changes, and use their terms exactly:
 
 ## Run the factory locally
 
-This repo's factory **explore** task can run on your Mac (sandcastle in a Seatbelt sandbox, coexisting with cloud CI). One command sets it up and starts it: **`./.sandcastle/start.sh`**. See [`.sandcastle/README.md`](.sandcastle/README.md). *(For the Python contributor toolchain instead, run `./scripts/dev-setup.sh`.)*
+This repo's factory **explore** task can run on your Mac (sandcastle in a Seatbelt sandbox, coexisting with cloud CI). One command sets it up and starts it: **`./.sandcastle/start.sh`**. See the hub's [`sandcastle/README.md`](https://github.com/EduardBargues/software-factory-example-home-repo/blob/main/sandcastle/README.md) (the runner is hub-owned and pulled at `@v0`; ADR-0010). *(For the Python contributor toolchain instead, run `./scripts/dev-setup.sh`.)*
 
 ## Agent skills
 
