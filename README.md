@@ -5,11 +5,24 @@ Slack grilling bot for the software factory: convenes a needs-a-human ticket in 
 Part of a multi-repo software factory — see the hub:
 <https://github.com/EduardBargues/software-factory-example-home-repo>.
 
-## Local setup
+## Run the factory locally
+
+Run this repo's factory **explore** task on your Mac (sandcastle in a Seatbelt sandbox,
+coexisting with cloud CI) with one command — it sets up tools + credential and starts the poller:
+
+```bash
+./.sandcastle/start.sh
+```
+
+See [`.sandcastle/README.md`](.sandcastle/README.md) for details.
+
+## Dev setup (to contribute code)
 
 ```bash
 ./scripts/dev-setup.sh
 ```
+
+Installs the Python toolchain (uv, Python 3.12) and the pre-commit hook that runs the brakes.
 
 ## Brakes
 

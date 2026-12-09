@@ -12,6 +12,10 @@ Read before proposing changes, and use their terms exactly:
 
 - **Hub** — [`software-factory-example-home-repo`](https://github.com/EduardBargues/software-factory-example-home-repo) (`../software-factory-example-home-repo`; clone if missing). **Read its `CLAUDE.md` to understand — or answer questions about — the whole factory** (brakes, accelerators, topology). Run *cross-repo* sessions from there.
 
+## Run the factory locally
+
+This repo's factory **explore** task can run on your Mac (sandcastle in a Seatbelt sandbox, coexisting with cloud CI). One command sets it up and starts it: **`./.sandcastle/start.sh`**. See [`.sandcastle/README.md`](.sandcastle/README.md). *(For the Python contributor toolchain instead, run `./scripts/dev-setup.sh`.)*
+
 ## Agent skills
 
 ### Issue tracker
