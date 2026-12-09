@@ -21,7 +21,16 @@ concurrency:
 
 jobs:
   review:
-    if: github.event.label.name == 'agent:review'
+    # Owner axis (T3 #51 / ADR-0006): skip when the PR is owned by the LOCAL runner
+    # (sf:local), so the cloud and local review runners never both fire (double
+    # review). agent-review triggers on pull_request, so this reads the PR's labels
+    # (github.event.pull_request), NOT issue labels — the local implement runner
+    # stamps sf:local on the PR it opens (T6 #55 / ADR-0008), so the guard bites once
+    # the PR carries that label. Purely additive, silent skip; relies on owner-first
+    # labelling. See T11 #66.
+    if: >-
+      github.event.label.name == 'agent:review' &&
+      !contains(github.event.pull_request.labels.*.name, 'sf:local')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
