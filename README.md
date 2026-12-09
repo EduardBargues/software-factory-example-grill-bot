@@ -14,7 +14,7 @@ coexisting with cloud CI) with one command — it sets up tools + credential and
 ./.sandcastle/start.sh
 ```
 
-See [`.sandcastle/README.md`](.sandcastle/README.md) for details.
+See the hub's [`sandcastle/README.md`](https://github.com/EduardBargues/software-factory-example-home-repo/blob/main/sandcastle/README.md) for details — the runner engine and docs are hub-owned and pulled at `@v0` (ADR-0010).
 
 ## Dev setup (to contribute code)
 
