@@ -1,86 +1,51 @@
-# `.sandcastle/` — local factory runner
+# `.sandcastle/` — local factory runner (seed)
 
-Wayfinder **T1** (map #49). Runs the factory's **explore** task on the developer's machine
-via [`@ai-hero/sandcastle`](https://github.com/mattpocock/sandcastle)'s native macOS
-**Seatbelt** sandbox — **coexisting** with the cloud runner, not replacing it.
+This repo runs the factory's **explore** task locally, in `@ai-hero/sandcastle`'s macOS
+**Seatbelt** sandbox, **coexisting** with the cloud runner. The runner **engine** is **not**
+here — it lives once in the hub and is *pulled* at a moving tag (`@v0`) into a shared per-ref
+cache (`~/.factory/sandcastle/<ref>/`) the first time you run it. See the hub's
+[`sandcastle/README.md`](https://github.com/EduardBargues/software-factory-example-home-repo/blob/main/sandcastle/README.md)
+for how the pull-at-ref rail works (home-repo #28; grill-bot wayfinder T2 #54).
 
-This directory is **tracked** so anyone can run the local factory. Only your credential and
-install/runtime artifacts stay out of git — see [`.gitignore`](.gitignore) (`.env`,
-`node_modules/`, `logs/`, `worktrees/`).
+What lives here (the thin, stable parts):
+
+- **`sandcastle.mjs`** — the seed. Knows the hub + ref, pulls the engine, delegates. Don't fork it.
+- **`explore.prompt.md`** — this repo's explore prompt *(a seam owned by T4 #52; hub-sourced later)*.
+- **`.env`** — your sandbox credential, **gitignored**, **per-dev** (copy `.env.example`). Never shared.
 
 ## Setup (once)
 
 ```bash
-cd .sandcastle
-npm install                 # installs @ai-hero/sandcastle (pinned in package-lock.json)
-cp .env.example .env        # then put your sandbox credential in .env (see Auth below)
+cp .sandcastle/.env.example .sandcastle/.env   # then put your token in it (see Auth below)
 ```
+
+No `npm install` here — the engine's dependencies are installed once in the shared cache by
+the pull step.
 
 ## Run it
 
 ```bash
-node run-explore.mjs <issue-number>                    # DRY RUN: prints the verdict, posts nothing
-node run-explore.mjs <issue-number> --post             # also comments AND applies sf:local + verdict:* labels
-node run-explore.mjs <issue-number> --repo owner/name  # cross-repo
+node .sandcastle/sandcastle.mjs explore <issue-number>                    # DRY RUN: prints the verdict, posts nothing
+node .sandcastle/sandcastle.mjs explore <issue-number> --post             # also comments AND applies sf:local + verdict:* labels
+node .sandcastle/sandcastle.mjs explore <issue-number> --repo owner/name  # cross-repo
+
+node .sandcastle/sandcastle.mjs poll                      # watch this repo every 60s; Ctrl-C to stop
+node .sandcastle/sandcastle.mjs poll --interval 120       # poll every 120s
+node .sandcastle/sandcastle.mjs poll --once               # single pass (testing / a cron tick), then exit
 ```
 
-- Default is a **dry run** so a human reviews the AI verdict before it posts.
-- `--post` comments the verdict and applies the owner/provenance label `sf:local` plus the
-  matching `verdict:*` label (swap-don't-stack). It **never** applies `agent:implement` —
-  that would trip the live cloud implementer (coexistence, wayfinder T3 #51).
-
-## Trigger it automatically (poller)
-
-Wayfinder **T9** (#60). Instead of invoking the runner by hand, run the **poller** — it
-reacts to a human applying labels, the way the cloud runner reacts to `agent:explore`, but
-with **no inbound exposure** (it polls with outbound `gh`, it is not a webhook or a
-self-hosted Actions runner — corporate-workstation posture).
-
-```bash
-node poll-explore.mjs                         # watch this repo every 60s; Ctrl-C to stop
-node poll-explore.mjs --interval 120          # poll every 120s
-node poll-explore.mjs --once                  # single pass (testing / a cron tick), then exit
-node poll-explore.mjs --repo owner/name       # cross-repo
-```
-
-Each tick it finds open issues labelled **`sf:local` + `agent:explore`** with **no
-`verdict:*`** yet, and runs explore on each (auto-posting, via `run-explore.mjs --post`):
-
-- **You route a ticket here by applying `sf:local`** (the owner axis, T3 #51) alongside
-  `agent:explore`. No `sf:local` → the cloud runner handles it instead.
-- **Auto-post.** Explore's verdict is inert (triggers nothing), so the poller posts it like
-  the cloud does — the dry-run review gate is reserved for runners that emit *code*.
-- **Dedup** is the `verdict:*` label: once stamped, the issue drops out next tick. Re-run by
-  clearing it. (A failed/unparseable run won't loop within the process either.)
-- **Blocked tickets are skipped silently** (open dependency blockers, ADR-0004): logged to
-  the console, no comment, no label; picked up again automatically once blockers close.
+- Default `explore` is a **dry run** so a human reviews the AI verdict before it posts.
+- `--post` applies the owner/provenance label `sf:local` + the matching `verdict:*` label. It
+  **never** applies `agent:implement` (coexistence — that would trip the cloud implementer).
+- The **poller** reacts to a human applying `sf:local` + `agent:explore` (route a ticket here
+  by applying `sf:local`); dedup is the `verdict:*` label; blocked tickets are skipped silently.
 
 ## Auth — a token in the environment, not your Keychain
 
-The Seatbelt sandbox gets a fresh `$HOME` and **cannot reach the host macOS Keychain**, so
-your interactive `claude` subscription login does **not** carry into the sandbox. Provide a
-token via the environment instead (sandcastle's documented path), exactly one of:
+The Seatbelt sandbox gets a fresh `$HOME` and can't read your macOS Keychain, so your `claude`
+login doesn't carry in. Put **one** of these in `.sandcastle/.env` (gitignored; `chmod 600`):
 
-- **`CLAUDE_CODE_OAUTH_TOKEN`** — uses your Claude **subscription**; generate with `claude setup-token`.
+- **`CLAUDE_CODE_OAUTH_TOKEN`** — subscription; generate with `claude setup-token`.
 - **`ANTHROPIC_API_KEY`** — API billing.
 
-Put it in `.sandcastle/.env` (gitignored; `chmod 600`) or export it in your shell. Source it
-from your secret manager — **never hardcode or commit it**.
-
-## ⚠️ Dependency note (supply-chain)
-
-The package is **`@ai-hero/sandcastle`** (Matt Pocock's "AI Hero" org;
-repo `github.com/mattpocock/sandcastle`; `npm audit` → 0 vulnerabilities).
-
-Do **not** install the bare name **`sandcastle`** — that is an unrelated, abandoned 2013
-package that pulls `lodash@2.4.2` and carries a **critical command-injection + prototype-
-pollution** advisory. Name collision; verify the scope.
-
-## Faithful to the cloud explore task
-
-Mirrors `.github/workflows/agent-explore.yml` exactly: model `claude-haiku-4-5-20251001`,
-`--permission-mode plan`, allowed `Read Grep Glob`, disallowed
-`Bash Edit Write WebFetch WebSearch NotebookEdit`, input `.factory/ticket.md`
-(`# Ticket #<n>` / `## Title` / `## Body`), output posted as an issue comment plus
-`sf:local` + `verdict:*` labels.
-Isolation: a fresh named-branch git worktree, never the live working dir.
+Source it from your secret manager — **never hardcode or commit it**.
