@@ -4,7 +4,9 @@ Tests describe domain scenarios — what the bot does — not adapter mechanics 
 We mock only the EXTERNAL DEPENDENCIES our code calls (the Slack `WebClient`, the claude CLI
 subprocess, the PyGithub client); the adapters themselves run for real, so they are covered
 *indirectly* by these scenarios. Never mock our own adapter functions, and never write a dedicated
-adapter test. Tense by role: given → future, when → present, then → past.
+adapter test. Tense by role: given → future, when → present, then → past. Assert only through
+`then` — never a bare `assert` in a test; every check is a `then.*` step, so failures read in
+domain terms (enforced by `scripts/check_test_conventions.py`).
 """
 
 import json
