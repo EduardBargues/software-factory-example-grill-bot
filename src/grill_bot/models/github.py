@@ -1,6 +1,5 @@
 """GitHub-language models — how the grilling refers to and holds a GitHub issue."""
 
-import re
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import NewType
@@ -9,9 +8,6 @@ from typing import NewType
 # string or an issue number can't be passed where some other string/int is expected.
 RepoName = NewType("RepoName", str)
 IssueNumber = NewType("IssueNumber", int)
-
-# Inverse of IssueRef.url: pulls "owner/name" and the number back out of an issue web URL.
-_ISSUE_URL = re.compile(r"https://github\.com/(?P<repo>.+)/issues/(?P<number>\d+)")
 
 
 class Label(StrEnum):
@@ -36,18 +32,6 @@ class IssueRef:
     def url(self) -> str:
         """The issue's web URL on GitHub."""
         return f"https://github.com/{self.repo}/issues/{self.number}"
-
-    @classmethod
-    def from_url(cls, url: str) -> "IssueRef | None":
-        """Parse an issue web URL back into an IssueRef, or None if it isn't one.
-
-        The inverse of `url`: round-trips any IssueRef. Returns None for anything that isn't an
-        issue URL (a PR URL, a bare string, or a trailing-slash/trailing-space variant).
-        """
-        match = _ISSUE_URL.fullmatch(url)
-        if match is None:
-            return None
-        return cls(repo=RepoName(match["repo"]), number=IssueNumber(int(match["number"])))
 
 
 @dataclass(frozen=True)
