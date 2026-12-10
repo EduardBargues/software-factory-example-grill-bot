@@ -17,7 +17,7 @@ from grill_bot.config import GrillConfig
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.git import CloneUrl
-from grill_bot.models.github import IssueRef, Label
+from grill_bot.models.github import IssueNumber, IssueRef, Label, RepoName
 from grill_bot.models.slack import (
     ChannelId,
     Mention,
@@ -119,6 +119,11 @@ class Scenario:
         self.client: MockType = mocker.MagicMock()
         self.sessions: list[GrillingSession] = []
         self.detected: list[IssueRef] = []
+        # IssueRef URL round-tripping: the URL to parse, the ref it came from (None if not an
+        # issue URL), and the ref from_url recovered.
+        self.url_to_parse: str = ""
+        self.ref_behind_url: IssueRef | None = None
+        self.parsed_ref: IssueRef | None = None
         # Claude: streamed via Popen — mock it; the adapter iterates proc.stdout line by line.
         mocker.patch("grill_bot.adapters.claude.shutil.which", return_value="/usr/bin/claude")
         self.claude_popen: MockType = mocker.patch("grill_bot.adapters.claude.subprocess.Popen")
@@ -197,6 +202,17 @@ class _Given:
         scenario.grilled_issue.title = titled
         scenario.grilled_issue.body = body
 
+    def an_issue_ref(self, scenario: Scenario, *, repo: str, number: int) -> None:
+        """A real IssueRef whose own URL is what will be parsed back — the round-trip case."""
+        ref = IssueRef(repo=RepoName(repo), number=IssueNumber(number))
+        scenario.ref_behind_url = ref
+        scenario.url_to_parse = ref.url
+
+    def a_url_that_is_not_an_issue(self, scenario: Scenario, *, text: str) -> None:
+        """A URL (or bare string) that from_url must reject, recovering no ref."""
+        scenario.ref_behind_url = None
+        scenario.url_to_parse = text
+
 
 class _When:
     def the_bot_is_mentioned(self, scenario: Scenario, *, in_thread: str, with_answer: str) -> None:
@@ -213,6 +229,9 @@ class _When:
 
     def the_repos_are_polled(self, scenario: Scenario, *, repos: list[str]) -> None:
         scenario.detected = find_escalations(GITHUB_TOKEN, repos)
+
+    def the_url_is_parsed(self, scenario: Scenario) -> None:
+        scenario.parsed_ref = IssueRef.from_url(scenario.url_to_parse)
 
     def the_escalation_is_opened(
         self, scenario: Scenario, *, issue: IssueRef, default_channel: str, workdir_base: Path
@@ -295,6 +314,13 @@ class _Then:
         self, scenario: Scenario, *, expected: list[IssueRef]
     ) -> None:
         assert scenario.detected == expected
+
+    def the_original_ref_was_recovered(self, scenario: Scenario) -> None:
+        """The URL round-tripped back to the exact IssueRef it was rendered from."""
+        assert scenario.parsed_ref == scenario.ref_behind_url
+
+    def no_ref_was_parsed(self, scenario: Scenario) -> None:
+        assert scenario.parsed_ref is None
 
     def the_grilling_started(
         self, scenario: Scenario, reply: str, *, in_thread: str, with_session_id: str
