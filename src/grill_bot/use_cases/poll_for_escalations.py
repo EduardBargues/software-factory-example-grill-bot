@@ -13,9 +13,10 @@ from grill_bot.models.github import IssueRef, Label, RepoName
 
 def find_escalations(token: str, repos: list[str]) -> list[IssueRef]:
     """One poll pass: every issue across `repos` carrying `GRILL_LABEL`, as an `IssueRef` — the
-    issues to open a grilling session for."""
+    issues to open a grilling session for. A repo listed more than once is polled once, keeping the
+    order in which repos are first listed, so every escalation is detected exactly once."""
     return [
         IssueRef(repo=RepoName(repo), number=number)
-        for repo in repos
+        for repo in dict.fromkeys(repos)
         for number in github.list_issues_by_label(token, RepoName(repo), Label.GRILL)
     ]

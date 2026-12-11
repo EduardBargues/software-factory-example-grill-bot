@@ -24,6 +24,21 @@ def test_when_escalations_span_several_repos(scenario: Scenario) -> None:
     )
 
 
+def test_when_a_repo_is_listed_twice(scenario: Scenario) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [42]})
+    when.the_repos_are_polled(scenario, repos=[PYTHON_REPO, PYTHON_REPO])
+    then.the_escalations_detected_were(scenario, expected=[_ref(PYTHON_REPO, 42)])
+
+
+def test_when_a_repo_is_listed_twice_amid_distinct_repos(scenario: Scenario) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7], TERRAFORM_REPO: [3]})
+    when.the_repos_are_polled(scenario, repos=[PYTHON_REPO, TERRAFORM_REPO, PYTHON_REPO])
+    then.the_escalations_detected_were(
+        scenario,
+        expected=[_ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)],
+    )
+
+
 def test_when_no_issue_awaits_grilling(scenario: Scenario) -> None:
     given.issues_await_grilling(scenario, by_repo={})
     when.the_repos_are_polled(scenario, repos=[PYTHON_REPO, TERRAFORM_REPO])
