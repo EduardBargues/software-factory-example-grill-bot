@@ -110,6 +110,7 @@ repos:
   - repo: https://github.com/EduardBargues/software-factory-example-home-repo
     rev: v0
     hooks:
+      - id: check-comments
       - id: check-file-size
         types: [python]
         args: [--max-tokens=6000]
