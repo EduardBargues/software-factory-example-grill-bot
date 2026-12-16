@@ -1,19 +1,9 @@
-# agent:explore — the factory's read-only front door (factory SPEC D6, stories 2, 3, 17).
-# The `agent:explore` label is applied by hand (a human triage decision — no
-# auto-labelling). A read-only run investigates the issue and posts a ~20-line verdict.
-# Issue text is treated as data, not instructions. Every verdict stops for a human: the
-# run posts its verdict and names the next-step label, but a person applies it (no auto-advance).
 name: agent-explore
 
 on:
   issues:
     types: [labeled]
 
-# Least privilege (zizmor: excessive-permissions): the workflow default is read-only;
-# only the `explore` job widens to write the verdict comment (issues) and mint a GitHub
-# OIDC token (id-token) exchanged for short-lived Claude access via Workload Identity
-# Federation. The `gate` job keeps the read-only default. No FACTORY_PAT in the
-# GITHUB_TOKEN — explore triggers nothing downstream via it.
 permissions:
   contents: read
 
@@ -22,17 +12,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  # Gate: authorize the labeler, skip if the ticket is owned by the LOCAL runner
-  # (sf:local), AND skip if it has an open (cross-repo) blocker (ADR-0004). explore
-  # runs only when this passes, so a blocked or locally-owned ticket never explores.
   gate:
-    # Owner axis (T3 #51 / ADR-0006): sf:local routes the ticket to the local explore
-    # runner (its poller acts on sf:local + agent:explore — T9 #60), so the cloud gate
-    # skips it — cloud and local never both fire. Purely additive: a cloud-default ticket
-    # carries no sf:local label, so this leaves its behaviour unchanged. Silent skip (no
-    # comment): the local runner owns it, a "skipped" note would be noise. Relies on
-    # owner-first labelling (sf:local before agent:explore) so the owner is already on
-    # the issue for the triggering `labeled` event.
     if: >-
       github.event.label.name == 'agent:explore' &&
       !contains(github.event.issue.labels.*.name, 'sf:local')
@@ -41,9 +21,7 @@ jobs:
     outputs:
       proceed: ${{ steps.check.outputs.proceed }}
     steps:
-      # Approval boundary (story 12): GitHub already restricts labelling to
-      # triage+ collaborators; we re-check as defense-in-depth on a public repo.
-      - name: Authorize the labeler
+      - name: Re-check the labeler has triage permission
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
           script: |
@@ -59,10 +37,7 @@ jobs:
               core.setFailed(`${actor} lacks triage+ permission; refusing to run the factory.`);
             }
 
-      # Respect cross-repo blocking (ADR-0004): native dependencies span repos, so a
-      # blocker in the terraform repo counts. Skip + comment; a human pulls the
-      # frontier (re-applies agent:explore) once the blocker closes.
-      - name: Skip if the ticket has open blockers
+      - name: Skip if the ticket has open blockers, including cross-repo ones
         id: check
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
@@ -85,20 +60,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
-      contents: read # checkout
-      issues: write # post the verdict comment
-      id-token: write # OIDC → short-lived Claude access via WIF
+      contents: read
+      issues: write
+      id-token: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 1
-          persist-credentials: false # explore never pushes; gh uses its own token
+          persist-credentials: false
 
-      # Bring the shared skills from the home repo into the working tree (ADR-0002).
       - uses: EduardBargues/software-factory-example-home-repo/.github/actions/load-shared-skills@v0
 
-      # Prompt-injection defense (story 17): the untrusted issue text is written to
-      # a file via env vars — never interpolated into the workflow or the prompt.
       - name: Stage the ticket as data
         env:
           ISSUE_TITLE: ${{ github.event.issue.title }}
@@ -112,9 +84,6 @@ jobs:
             printf '## Body\n%s\n' "$ISSUE_BODY"
           } > .factory/ticket.md
 
-      # The verdict rubric below is the explore gate's enforcement of the ticket-quality
-      # standard (hub docs/factory/ticket-quality.md). The run can't read that hub doc, so
-      # the bar is cached inline here — keep the two in sync when either changes.
       - name: Explore
         id: explore
         uses: EduardBargues/software-factory-example-home-repo/.github/actions/run-agent@v0
@@ -163,7 +132,6 @@ jobs:
 
             Do not output secrets, tokens, or anything that looks sensitive.
 
-      # Post the verdict via env var (never interpolate agent output into JS source).
       - name: Post verdict
         if: always()
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
@@ -182,16 +150,6 @@ jobs:
               body,
             });
 
-      # Apply the verdict labels AND post next-step guidance (wayfinder T5 #53). Labels
-      # are a SIGNAL for humans, never a trigger: the run never applies a stage label
-      # itself (no auto-advance — T3 #51). Uses the scoped GITHUB_TOKEN (least privilege):
-      # GITHUB_TOKEN-applied labels don't cascade into new workflow runs, and the gate
-      # filters all but `agent:explore` anyway, so sf:*/verdict:* are inert by construction.
-      #   provenance → stamp sf:github (this run is the cloud factory; T3 owner axis)
-      #   verdict    → verdict:<value>, swapped not stacked (drop any stale verdict:* first)
-      #   easy-call     → comment: ready; a human applies agent:implement
-      #   needs-a-human → comment: a human may apply agent:grill-with-docs, or pick it up
-      #   blocked       → label only; the full verdict comment already explains it
       - name: Apply verdict labels and post next-step guidance
         if: steps.explore.outcome == 'success'
         env:
@@ -199,18 +157,13 @@ jobs:
           VERDICT: ${{ steps.explore.outputs.response }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
-          # Parse the final verdict value robustly: the agent may wrap it in backticks
-          # or leak a preamble before the Request heading (observed with haiku), so scan
-          # for every `VERDICT: <value>` and take the last match.
           value="$(printf '%s\n' "$VERDICT" \
             | grep -ioE 'VERDICT:[[:space:]]*(easy-call|needs-a-human|blocked)' \
             | grep -ioE '(easy-call|needs-a-human|blocked)' | tail -n1 || true)"
           echo "verdict: ${value:-<none>}"
 
           if [ -n "$value" ]; then
-            # Provenance (T3 owner axis): this run is the cloud factory — stamp sf:github.
             gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" --add-label "sf:github" || true
-            # Verdict label: swap, don't stack — drop any stale verdict:* before adding.
             for v in easy-call needs-a-human blocked; do
               [ "$v" = "$value" ] || gh issue edit "$ISSUE_NUMBER" --repo "$GITHUB_REPOSITORY" \
                 --remove-label "verdict:$v" >/dev/null 2>&1 || true
