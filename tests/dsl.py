@@ -1,14 +1,3 @@
-"""Given / When / Then test DSL. A Scenario hides the mocks so tests speak only GLOSSARY terms.
-
-Tests describe domain scenarios — what the bot does — not adapter mechanics or internal helpers.
-We mock only the EXTERNAL DEPENDENCIES our code calls (the Slack `WebClient`, the claude CLI
-subprocess, the PyGithub client); the adapters themselves run for real, so they are covered
-*indirectly* by these scenarios. Never mock our own adapter functions, and never write a dedicated
-adapter test. Tense by role: given → future, when → present, then → past. Assert only through
-`then` — never a bare `assert` in a test; every check is a `then.*` step, so failures read in
-domain terms (enforced by the hub's `check-test-conventions` Shared check).
-"""
-
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -42,15 +31,15 @@ from grill_bot.use_cases.poll_for_escalations import find_escalations
 
 BOT_USER_ID = "UBOT123"
 CHANNEL = "C_TEST"
-MESSAGE_TS = "msg.001"  # the human's @mention message (what the bot reacts to)
+MESSAGE_TS = "msg.001"
 SESSION_ID = "sess-test-abc"
 GITHUB_TOKEN = "ghp-test"
-OPENER_TS = "opener.ts.001"  # ts of the opener invite the bot posts; replies thread off it
-STREAM_TS = "stream.ts.001"  # ts of the live streaming message the turn's blocks are appended to
-USER_ID = "U_HUMAN"  # the human who mentions the bot — the stream's recipient
-TEAM_ID = "T_WORKSPACE"  # that human's workspace — chat.startStream needs it for channel streams
-_WORKDIR = Path("/tmp/grill-test")  # turn-test sessions never touch the fs via workdir
-HUB_URL = CloneUrl("https://github.com/owner/hub.git")  # mocked; the fake clone lays down skills
+OPENER_TS = "opener.ts.001"
+STREAM_TS = "stream.ts.001"
+USER_ID = "U_HUMAN"
+TEAM_ID = "T_WORKSPACE"
+_WORKDIR = Path("/tmp/grill-test")
+HUB_URL = CloneUrl("https://github.com/owner/hub.git")
 
 
 @dataclass(frozen=True)
@@ -73,7 +62,6 @@ class _FakeRepo:
 
 
 def _fake_git_clone(cmd: list[str], **_kwargs: object) -> None:
-    """Stands in for `git clone`: lays down a minimal tree so copy_tree has real files to copy."""
     into = Path(cmd[-1])
     if into.name == "hub":
         skills = into / ".claude" / "skills" / "grilling"
@@ -84,11 +72,6 @@ def _fake_git_clone(cmd: list[str], **_kwargs: object) -> None:
 
 
 def _stream_lines(reply: str) -> list[str]:
-    """Fake `claude -p --output-format stream-json` stdout lines (what the adapter iterates over).
-
-    Mirrors a real turn: an init event, a blank line, an assistant message carrying a tool-use
-    block alongside the text (the skill dispatches a sub-agent), then the final result event.
-    """
     return [
         json.dumps({"type": "system", "subtype": "init", "session_id": SESSION_ID}),
         "",
@@ -110,20 +93,11 @@ def _stream_lines(reply: str) -> list[str]:
 
 
 class Scenario:
-    """Holds a test's mocks and state; only the DSL touches them, never a test body.
-
-    Mocks the external dependencies — never our adapters:
-      - `client`      : the Slack `WebClient` the slack adapter calls.
-      - `claude_popen`: the subprocess the claude adapter streams stdout from.
-      - `github`      : the PyGithub client the github adapter constructs.
-    """
-
     def __init__(self, mocker: MockerFixture) -> None:
         self.client: MockType = mocker.MagicMock()
         self.sessions: list[GrillingSession] = []
         self.detected: list[IssueRef] = []
         self.default_repos: list[str] = []
-        # Claude: streamed via Popen — mock it; the adapter iterates proc.stdout line by line.
         mocker.patch("grill_bot.adapters.claude.shutil.which", return_value="/usr/bin/claude")
         self.claude_popen: MockType = mocker.patch("grill_bot.adapters.claude.subprocess.Popen")
         self.claude_proc: MockType = self.claude_popen.return_value
@@ -131,19 +105,14 @@ class Scenario:
         self.claude_proc.stderr = mocker.MagicMock()
         self.claude_proc.stdout = _stream_lines("")
         self.claude_proc.wait.return_value = 0
-        # Slack streaming: the opener/turn stream blocks into the thread; startStream returns a ts.
         self.client.chat_startStream.return_value = {"ts": STREAM_TS}
-        # GitHub: the adapter constructs a PyGithub client — mock the class; the adapter runs.
         self.github: MockType = mocker.patch("grill_bot.adapters.github.Github")
         self.github.return_value.get_repo.return_value.get_issues.return_value = []
-        # The single issue the opener/kickoff fetches and relabels (set by `an_escalation_to_open`).
         self.grilled_issue: MockType = mocker.MagicMock()
         self.grilled_issue.title = "Test issue"
         self.grilled_issue.body = "Test body"
         self.github.return_value.get_repo.return_value.get_issue.return_value = self.grilled_issue
-        # post_message returns the posted message's ts; the opener uses the first as the thread id.
         self.client.chat_postMessage.return_value = {"ts": OPENER_TS}
-        # Git: the adapter shells out to `git` — mock the subprocess; the fake lays down files.
         self.git_run: MockType = mocker.patch("grill_bot.adapters.git.run")
         self.git_run.side_effect = _fake_git_clone
 
@@ -160,7 +129,6 @@ class _Given:
         issue: IssueRef,
         session_id: str = SESSION_ID,
     ) -> None:
-        """A session whose grilling has already started — the next mention resumes it."""
         scenario.sessions.append(
             GrillingSession(
                 slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
@@ -173,7 +141,6 @@ class _Given:
     def a_pending_grilling_session(
         self, scenario: Scenario, *, in_thread: str, issue: IssueRef
     ) -> None:
-        """A session the opener registered but no one has mentioned yet — a mention starts it."""
         scenario.sessions.append(
             GrillingSession(
                 slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
@@ -187,7 +154,7 @@ class _Given:
         scenario.claude_proc.stdout = _stream_lines(reply)
 
     def claude_will_fail(self, scenario: Scenario) -> None:
-        scenario.claude_proc.wait.return_value = 1  # non-zero exit → the adapter raises
+        scenario.claude_proc.wait.return_value = 1
 
     def issues_await_grilling(self, scenario: Scenario, *, by_repo: dict[str, list[int]]) -> None:
         def _get_repo(name: str) -> _FakeRepo:
@@ -234,7 +201,6 @@ class _When:
 
 
 def _streamed_text(scenario: Scenario) -> str:
-    """All the text the turn appended to the live stream, joined — what the human saw unfold."""
     return "".join(
         call.kwargs["markdown_text"] for call in scenario.client.chat_appendStream.call_args_list
     )
@@ -250,7 +216,6 @@ class _Then:
         with_session_id: str,
         with_answer: str,
     ) -> None:
-        # The reply is streamed live to the mentioner, not posted as one final message.
         scenario.client.chat_startStream.assert_called_once_with(
             channel=CHANNEL,
             thread_ts=in_thread,
@@ -312,7 +277,6 @@ class _Then:
     def the_grilling_started(
         self, scenario: Scenario, reply: str, *, in_thread: str, with_session_id: str
     ) -> None:
-        """The first mention started (not resumed) the grilling, streaming live to the mentioner."""
         scenario.client.chat_startStream.assert_called_once_with(
             channel=CHANNEL,
             thread_ts=in_thread,
@@ -323,12 +287,12 @@ class _Then:
         scenario.client.chat_stopStream.assert_called_once_with(channel=CHANNEL, ts=STREAM_TS)
         scenario.claude_popen.assert_called_once()
         command = scenario.claude_popen.call_args.args[0]
-        assert "--resume" not in command  # a fresh session, not a resume
+        assert "--resume" not in command
         assert "--allowedTools" in command
         assert "Edit" not in command
         assert "/grilling" in scenario.claude_proc.stdin.write.call_args.args[0]
         started = scenario.sessions[0]
-        assert started.claude_session is not None  # pending no longer: the kickoff recorded the id
+        assert started.claude_session is not None
         assert started.claude_session.id == with_session_id
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.DONE
@@ -338,23 +302,22 @@ class _Then:
         self, scenario: Scenario, *, in_channel: str, for_issue: IssueRef
     ) -> None:
         posts = scenario.client.chat_postMessage.call_args_list
-        assert posts[0].kwargs["channel"] == in_channel  # opener posted to the requested channel
-        assert posts[0].kwargs["thread_ts"] is None  # the opener opens the thread, not a reply
-        assert "Mention me here to start" in posts[0].kwargs["text"]  # it invites a human to begin
-        # The opener only invites + prepares: no Claude turn and no stream until the first mention.
+        assert posts[0].kwargs["channel"] == in_channel
+        assert posts[0].kwargs["thread_ts"] is None
+        assert "Mention me here to start" in posts[0].kwargs["text"]
         scenario.claude_popen.assert_not_called()
         scenario.client.chat_startStream.assert_not_called()
         assert len(scenario.sessions) == 1
         opened = scenario.sessions[0]
         assert opened.issue == for_issue
         assert opened.slack_thread.channel == in_channel
-        assert opened.claude_session is None  # pending until the first mention kicks it off
+        assert opened.claude_session is None
         meta = json.loads((opened.workdir / "session.json").read_text())
         assert meta["issue"]["number"] == for_issue.number
         assert meta["claude_session"]["id"] is None
         assert meta["slack_thread"]["thread_ts"] == OPENER_TS
         assert (opened.workdir / ".claude" / "skills" / "grilling").exists()
-        assert not (opened.workdir / "hub").exists()  # hub clone deleted after skills copied
+        assert not (opened.workdir / "hub").exists()
         assert (opened.workdir / "repo").exists()
         scenario.grilled_issue.remove_from_labels.assert_called_once_with(Label.GRILL)
         scenario.grilled_issue.add_to_labels.assert_called_once_with(Label.ACTIVE)
