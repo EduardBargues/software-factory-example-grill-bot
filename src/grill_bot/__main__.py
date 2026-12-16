@@ -35,9 +35,9 @@ from grill_bot.use_cases.poll_for_escalations import find_escalations
 logger = logging.getLogger(__name__)
 
 POLL_INTERVAL_SECONDS = 60
-# Default polled repos (comma-separated owner/name in GRILL_REPOS): the two factory child repos.
 _DEFAULT_GRILL_REPOS = (
-    "EduardBargues/software-factory-example-python,EduardBargues/software-factory-example-terraform"
+    "EduardBargues/software-factory-example-terraform,"
+    "EduardBargues/software-factory-example-grill-bot"
 )
 # The hub repo whose .claude/skills the bot clones per session (default branch, no pin — ADR-0001).
 _DEFAULT_HUB_REPO = "EduardBargues/software-factory-example-home-repo"
