@@ -7,7 +7,6 @@
     ".github/zizmor.yml": 9,
     ".gitignore": 8,
     ".pre-commit-config.yaml": 21,
-    "pyproject.toml": 30,
     "scripts/dev-setup.sh": 11,
     "scripts/dev_run.py": 1,
     "src/grill_bot/__init__.py": 1,
