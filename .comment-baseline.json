@@ -29,7 +29,6 @@
     "src/grill_bot/use_cases/__init__.py": 1,
     "src/grill_bot/use_cases/on_bot_mentioned.py": 10,
     "src/grill_bot/use_cases/open_grilling_session.py": 8,
-    "src/grill_bot/use_cases/poll_for_escalations.py": 2,
-    "tests/dsl.py": 31
+    "src/grill_bot/use_cases/poll_for_escalations.py": 2
   }
 }
