@@ -1,7 +1,6 @@
 {
   "files": {
     ".config/pip/pip.conf": 4,
-    ".github/workflows/agent-implement.yml": 30,
     ".github/workflows/agent-review.yml": 20,
     ".github/workflows/ci.yml": 9,
     ".github/workflows/morning-rebase.yml": 6,

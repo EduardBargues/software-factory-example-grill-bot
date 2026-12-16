@@ -1,21 +1,13 @@
-# agent:implement — build a ticket in write mode and open a DRAFT PR
-# (factory SPEC D6, stories 13-15). The `agent:implement` label is applied by
-# agent-explore on an easy-call verdict, or by hand. The agent edits + commits
-# THROUGH the pre-commit brakes (no --no-verify, never touching .github/ or the
-# hooks); the workflow pushes and opens the draft PR via FACTORY_PAT so the PR's own
-# `brakes` CI runs, then auto-advances by applying `agent:review` to the PR.
 name: agent-implement
 
 on:
   issues:
     types: [labeled]
 
-# contents:read only for the built-in token — the push and PR use FACTORY_PAT
-# (so the PR triggers CI, which a GITHUB_TOKEN-opened PR would not).
 permissions:
   contents: read
-  id-token: write # OIDC -> Claude via run-agent
-  issues: write # status comment
+  id-token: write
+  issues: write
 
 concurrency:
   group: agent-implement-${{ github.event.issue.number }}
@@ -23,14 +15,6 @@ concurrency:
 
 jobs:
   implement:
-    # Owner axis (T3 #51 / ADR-0006): sf:local routes the ticket to the LOCAL
-    # implement runner, so the cloud gate skips it — cloud and local never both
-    # write (double PRs / double commits). agent-implement triggers on issues, so
-    # this reads the issue's labels (same as the explore gate). Purely additive: a
-    # cloud-default ticket carries no sf:local label, so its behaviour is unchanged
-    # (backward-compatible, ADR-0006). Silent skip (no comment): the local runner
-    # owns it. Relies on owner-first labelling (sf:local before agent:implement).
-    # See T11 #66 / ADR-0008.
     if: >-
       github.event.label.name == 'agent:implement' &&
       !contains(github.event.issue.labels.*.name, 'sf:local')
@@ -40,7 +24,6 @@ jobs:
       PIP_CONFIG_FILE: ${{ github.workspace }}/.config/pip/pip.conf
       BRANCH: agent/implement/issue-${{ github.event.issue.number }}
     steps:
-      # Approval boundary (story 12): only triage+ collaborators may trigger a run.
       - name: Authorize the labeler
         uses: actions/github-script@f28e40c7f34bde8b3046d885e986cb6290c5673b # v7
         with:
@@ -55,11 +38,10 @@ jobs:
               core.setFailed(`${actor} lacks triage+ permission; refusing to run the factory.`);
             }
 
-      # persist-credentials: false — the agent has Read + Bash, so no token may be
-      # left in .git/config for it to read. The push/PR supply FACTORY_PAT later.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Check out without persisted credentials
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
-          fetch-depth: 0 # full history so the diff-cover brake can diff against origin/main
+          fetch-depth: 0
           persist-credentials: false
 
       - name: Prepare the work branch
@@ -69,7 +51,6 @@ jobs:
           echo "BASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
           git switch -c "$BRANCH"
 
-      # Bring the shared skills from the home repo into the working tree (ADR-0002).
       - uses: EduardBargues/software-factory-example-home-repo/.github/actions/load-shared-skills@v0
 
       - name: Install the brakes (so the agent commits through pre-commit)
@@ -81,7 +62,6 @@ jobs:
           uv sync --locked
           uv run pre-commit install --install-hooks
 
-      # Prompt-injection defense (story 17): untrusted issue text to a file via env.
       - name: Stage the ticket as data
         env:
           ISSUE_TITLE: ${{ github.event.issue.title }}
@@ -153,16 +133,12 @@ jobs:
           ISSUE_TITLE: ${{ github.event.issue.title }}
           SUMMARY: ${{ steps.implement.outputs.response }}
         run: |
-          # SUMMARY is passed as a %s argument (never interpolated/executed).
-          # "Closes #N" is a GitHub keyword — merging the PR auto-closes the issue.
           printf '%s\n' \
             "Closes #${ISSUE_NUMBER} (implemented via an agent:implement run)." "" \
             "${SUMMARY}" "" \
             "---" \
             "Draft — the commits went through the pre-commit brakes. Review before marking ready." \
             > /tmp/pr_body.md
-          # Idempotency: a manual re-label must not open a second PR. Reuse the open
-          # PR for this branch if one already exists.
           existing="$(gh pr list --head "$BRANCH" --state open --json url --jq '.[0].url' 2>/dev/null || true)"
           if [ -n "$existing" ]; then
             url="$existing"
@@ -173,8 +149,6 @@ jobs:
           fi
           echo "pr_url=${url}" >> "$GITHUB_OUTPUT"
 
-      # Auto-advance: hand the draft PR to the review stage. FACTORY_PAT makes the
-      # PR `labeled` event trigger agent-review.
       - name: Advance to review
         if: steps.pr.outputs.pr_url != ''
         env:
