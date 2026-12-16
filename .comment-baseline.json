@@ -13,7 +13,6 @@
     "scripts/dev_run.py": 1,
     "scripts/mint-factory-pat.sh": 49,
     "scripts/reinstall-slack-app.sh": 49,
-    "scripts/setup-slack-app.sh": 50,
     "src/grill_bot/__init__.py": 1,
     "src/grill_bot/__main__.py": 5,
     "src/grill_bot/adapters/__init__.py": 1,
