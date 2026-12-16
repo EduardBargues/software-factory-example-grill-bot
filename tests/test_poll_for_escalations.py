@@ -28,3 +28,11 @@ def test_when_no_issue_awaits_grilling(scenario: Scenario) -> None:
     given.issues_await_grilling(scenario, by_repo={})
     when.the_repos_are_polled(scenario, repos=[PYTHON_REPO, TERRAFORM_REPO])
     then.the_escalations_detected_were(scenario, expected=[])
+
+
+def test_when_grill_repos_is_not_set(scenario: Scenario) -> None:
+    given.no_special_setup(scenario)
+    when.the_default_repos_are_read(scenario)
+    then.the_default_polled_repos_are(
+        scenario, repos=["EduardBargues/software-factory-example-terraform"]
+    )

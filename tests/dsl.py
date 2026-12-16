@@ -15,6 +15,7 @@ from pathlib import Path
 
 from pytest_mock import MockerFixture, MockType
 
+from grill_bot.__main__ import _DEFAULT_GRILL_REPOS
 from grill_bot.config import GrillConfig
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
@@ -121,6 +122,7 @@ class Scenario:
         self.client: MockType = mocker.MagicMock()
         self.sessions: list[GrillingSession] = []
         self.detected: list[IssueRef] = []
+        self.default_repos: list[str] = []
         # Claude: streamed via Popen — mock it; the adapter iterates proc.stdout line by line.
         mocker.patch("grill_bot.adapters.claude.shutil.which", return_value="/usr/bin/claude")
         self.claude_popen: MockType = mocker.patch("grill_bot.adapters.claude.subprocess.Popen")
@@ -147,6 +149,9 @@ class Scenario:
 
 
 class _Given:
+    def no_special_setup(self, scenario: Scenario) -> None:
+        pass
+
     def an_active_grilling_session(
         self,
         scenario: Scenario,
@@ -215,6 +220,9 @@ class _When:
 
     def the_repos_are_polled(self, scenario: Scenario, *, repos: list[str]) -> None:
         scenario.detected = find_escalations(GITHUB_TOKEN, repos)
+
+    def the_default_repos_are_read(self, scenario: Scenario) -> None:
+        scenario.default_repos = [r.strip() for r in _DEFAULT_GRILL_REPOS.split(",") if r.strip()]
 
     def the_escalation_is_opened(
         self, scenario: Scenario, *, issue: IssueRef, default_channel: str, workdir_base: Path
@@ -297,6 +305,9 @@ class _Then:
         self, scenario: Scenario, *, expected: list[IssueRef]
     ) -> None:
         assert scenario.detected == expected
+
+    def the_default_polled_repos_are(self, scenario: Scenario, *, repos: list[str]) -> None:
+        assert scenario.default_repos == repos
 
     def the_grilling_started(
         self, scenario: Scenario, reply: str, *, in_thread: str, with_session_id: str
