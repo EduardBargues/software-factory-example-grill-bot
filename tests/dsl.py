@@ -6,7 +6,7 @@ subprocess, the PyGithub client); the adapters themselves run for real, so they 
 *indirectly* by these scenarios. Never mock our own adapter functions, and never write a dedicated
 adapter test. Tense by role: given → future, when → present, then → past. Assert only through
 `then` — never a bare `assert` in a test; every check is a `then.*` step, so failures read in
-domain terms (enforced by `scripts/check_test_conventions.py`).
+domain terms (enforced by the hub's `check-test-conventions` Shared check).
 """
 
 import json
