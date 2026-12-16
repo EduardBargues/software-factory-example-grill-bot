@@ -25,8 +25,6 @@ dev = [
     "diff-cover>=11",
 ]
 
-# Resolve from public PyPI, overriding any token-gated global index. Integrity is
-# still enforced by the hash-pinned uv.lock, so this changes the source, not the check.
 [[tool.uv.index]]
 url = "https://pypi.org/simple"
 default = true
@@ -38,26 +36,20 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["src/grill_bot"]
 
-# --- Brakes configuration ---
-
 [tool.ruff]
 line-length = 100
 target-version = "py312"
 src = ["src", "tests"]
 
 [tool.ruff.lint]
-# ANN = annotations must be *present* (mypy strict checks they're sound, not that they
-# exist); N = naming; DTZ = timezone-aware datetimes; C90 = complexity gate; LOG =
-# logging-call correctness; T20 = no stray print. S is omitted on purpose — bandit
-# already runs the same checks standalone, so enabling it here would double-report.
 select = ["E", "F", "I", "UP", "B", "SIM", "PL", "RUF", "TID", "ANN", "N", "DTZ", "C90", "LOG", "T20"]
 
 [tool.ruff.lint.mccabe]
 max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
-"scripts/*" = ["T201"]  # scripts are CLIs; print is their output channel
-"tests/*" = ["ANN"]     # test functions carry no annotations by convention
+"scripts/*" = ["T201"]
+"tests/*" = ["ANN"]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "unittest.mock".msg = "Create mocks with the pytest-mock `mocker` fixture; type hints via pytest_mock.MockType."
@@ -66,55 +58,35 @@ max-complexity = 10
 python_version = "3.12"
 strict = true
 files = ["src", "tests", "scripts"]
-# Beyond strict (retro: maximal typing): close every avenue `Any` leaks in, and
-# flag typos in this config block itself.
 disallow_any_explicit = true
 disallow_any_decorated = true
 disallow_any_unimported = true
 warn_unused_configs = true
 
-# The entry point and dev runner wire Slack Bolt, whose @app.event decorators are
-# typed with Any and whose event payload is arbitrary JSON; relax the Any bans at
-# this I/O boundary only. The domain (adapters + use case) keeps full strictness.
 [[tool.mypy.overrides]]
 module = ["grill_bot.__main__", "dev_run"]
 disallow_any_explicit = false
 disallow_any_decorated = false
 
-# Dead-code check (retro #21): ruff catches unused imports/vars but not unused
-# functions/methods. Scans scripts too, so dev-helper usage (e.g. dev_run) counts.
 [tool.vulture]
 paths = ["src", "tests", "scripts"]
 min_confidence = 60
 ignore_decorators = ["@app.event"]
-# Mock attributes assigned in the test DSL (set, never read) — not real dead code.
 ignore_names = ["return_value", "side_effect"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-# xml report feeds the diff-cover patch-coverage hook.
 addopts = "--cov=grill_bot --cov-report=term-missing --cov-report=xml"
 
 [tool.coverage.run]
-# Branch coverage makes the metric stricter, so the ratchet means more.
 branch = true
-# Omit ONLY the composition root. __main__ is the entry point — it wires the thread, the
-# Socket Mode connection, and env config; it holds no business logic (the logic it wires,
-# the use cases and adapters, is covered by the scenarios). Adapters are NOT omitted: tests
-# mock the external dependency (the Slack client, the claude subprocess, the PyGithub
-# client), so the adapters run for real and are covered indirectly.
 omit = ["src/grill_bot/__main__.py"]
 
 [tool.coverage.report]
 show_missing = true
 precision = 2
-# Overall-coverage baseline (the "coverage of main" number), ratcheted UP only — never
-# lowered without a reviewed reason. ~98% now (branch coverage): adapters are counted and
-# covered via the scenarios, including fetch_issue/start_session now that the session-opener
-# (#36) exercises them. Its companion is the diff-cover hook (90% of changed lines).
 fail_under = 90
 
-# Ports & adapters boundaries, enforced deterministically (CODING_STANDARDS "Architecture", ADR-0001).
 [tool.importlinter]
 root_package = "grill_bot"
 
@@ -142,7 +114,6 @@ modules = [
 [[tool.importlinter.contracts]]
 name = "Models are leaves (import no adapters and no use cases)"
 type = "forbidden"
-# Wildcards, so new model/adapter/use-case modules are covered without editing this list.
 source_modules = ["grill_bot.models.*"]
 forbidden_modules = [
     "grill_bot.adapters.*",
