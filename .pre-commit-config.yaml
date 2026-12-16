@@ -64,19 +64,6 @@ repos:
   # Local hooks run in the project's uv environment so they see real dependencies.
   - repo: local
     hooks:
-      # Keeps files small enough for a coding agent to navigate (feedback loops).
-      # Distinct from check-added-large-files, which only guards binary bloat.
-      - id: file-size-cap
-        name: file-size cap (agent navigability)
-        entry: uv run python scripts/check_file_size.py
-        language: system
-        types: [python]
-      # Test-convention hard rule (CODING_STANDARDS): given/when/then DSL + assert via then.
-      - id: test-conventions
-        name: test conventions (given/when/then + assert via then)
-        entry: uv run python scripts/check_test_conventions.py
-        language: system
-        files: ^tests/.*\.py$
       # Ports & adapters import boundaries (CODING_STANDARDS: Architecture).
       - id: import-linter
         name: import boundaries (ports & adapters)
@@ -113,19 +100,19 @@ repos:
         language: system
         pass_filenames: false
         always_run: true
-      # Coverage ratchet — raises the fail_under baseline when overall coverage improves,
-      # so the bump rides the PR and only a merge updates main. No-ops under CI=true (the
-      # script guards on it), so it never edits files in CI / agent-implement / review;
-      # a drop below the baseline is caught by the pytest fail_under gate, not here.
-      - id: coverage-baseline
-        name: coverage baseline (ratchet fail_under up)
-        entry: bash scripts/bump_coverage_baseline.sh
-        language: system
-        pass_filenames: false
-        always_run: true
       - id: pip-audit
         name: pip-audit (dependency CVEs)
         entry: uv run pip-audit
         language: system
         pass_filenames: false
         always_run: true
+
+  - repo: https://github.com/EduardBargues/software-factory-example-home-repo
+    rev: v0
+    hooks:
+      - id: check-file-size
+        types: [python]
+        args: [--max-tokens=6000]
+      - id: check-test-conventions
+      - id: bump-coverage-baseline
+        args: [--cap=90, --min-statements=10]
