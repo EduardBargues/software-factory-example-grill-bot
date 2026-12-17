@@ -1,9 +1,3 @@
-# agent:review — review a PR, fix what's safe, flag judgment calls, mark ready
-# (factory SPEC D6, stories 6-7). A human applies agent:review to the draft PR.
-# The agent reviews the diff, fixes mechanical issues on the branch (committing
-# THROUGH the pre-commit brakes), and leaves judgment calls for the human; the
-# workflow pushes fixes + posts the summary + marks the PR ready, all via
-# FACTORY_PAT. v1 gate (D8): marking ready is as far as it goes — a human merges.
 name: agent-review
 
 on:
@@ -12,7 +6,7 @@ on:
 
 permissions:
   contents: read
-  id-token: write # OIDC -> Claude via run-agent
+  id-token: write
   pull-requests: write
 
 concurrency:
@@ -21,13 +15,6 @@ concurrency:
 
 jobs:
   review:
-    # Owner axis (T3 #51 / ADR-0006): skip when the PR is owned by the LOCAL runner
-    # (sf:local), so the cloud and local review runners never both fire (double
-    # review). agent-review triggers on pull_request, so this reads the PR's labels
-    # (github.event.pull_request), NOT issue labels — the local implement runner
-    # stamps sf:local on the PR it opens (T6 #55 / ADR-0008), so the guard bites once
-    # the PR carries that label. Purely additive, silent skip; relies on owner-first
-    # labelling. See T11 #66.
     if: >-
       github.event.label.name == 'agent:review' &&
       !contains(github.event.pull_request.labels.*.name, 'sf:local')
@@ -52,9 +39,6 @@ jobs:
               core.setFailed(`${actor} lacks triage+ permission; refusing to run the factory.`);
             }
 
-      # Check out the PR's head branch so fixes land on it. persist-credentials:
-      # false — the agent has Read + Bash, so no token on disk; FACTORY_PAT is
-      # injected only in the push step.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           ref: ${{ github.event.pull_request.head.ref }}
@@ -68,7 +52,6 @@ jobs:
           git fetch --no-tags origin main
           echo "BASE_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
-      # Bring the shared skills from the home repo into the working tree (ADR-0002).
       - uses: EduardBargues/software-factory-example-home-repo/.github/actions/load-shared-skills@v0
 
       - name: Install the brakes (so the agent commits fixes through pre-commit)
@@ -85,8 +68,6 @@ jobs:
           mkdir -p .factory
           git diff origin/main...HEAD > .factory/diff.patch
 
-      # Stage the originating issue/spec so the review can check the diff against
-      # what was asked (the Spec axis). Untrusted text -> a file, never the prompt.
       - name: Stage the originating spec as data
         env:
           GH_TOKEN: ${{ secrets.FACTORY_PAT }}
