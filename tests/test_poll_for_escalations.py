@@ -36,7 +36,6 @@ def test_when_grill_repos_is_not_set(scenario: Scenario) -> None:
     then.the_default_polled_repos_are(
         scenario,
         repos=[
-            "EduardBargues/software-factory-example-terraform",
             "EduardBargues/software-factory-example-grill-bot",
         ],
     )
