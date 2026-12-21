@@ -28,3 +28,5 @@ Installs the Python toolchain (uv, Python 3.12) and the pre-commit hook that run
 
 `ruff`, `mypy --strict`, `pytest` (+coverage), plus `gitleaks` / `bandit` /
 `pip-audit` / `actionlint`, run via pre-commit and the `brakes` CI check.
+
+Agent tasks run on the hub's `run-agent` action, whose Actions log shows each step the agent takes.
