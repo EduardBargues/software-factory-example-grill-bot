@@ -18,7 +18,7 @@ See the hub's [`sandcastle/README.md`](https://github.com/EduardBargues/software
 
 ## Agent tasks
 
-Agent tasks run as GitHub Actions workflows, triggerd by `agent:*` labels on issues and PRs.
+Agent tasks run as GitHub Actions workflows, triggered by `agent:*` labels on issues and PRs.
 
 ## Dev setup (to contribute code)
 
