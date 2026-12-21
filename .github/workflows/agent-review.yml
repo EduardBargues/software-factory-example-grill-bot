@@ -177,6 +177,7 @@ jobs:
           VERDICT: ${{ steps.report.outputs.verdict }}
           IS_DRAFT: ${{ github.event.pull_request.draft }}
         run: |
+          echo "::error::injected failure (throwaway verify of home-repo #192)"; exit 1
           if [ "$VERDICT" = "changes-required" ]; then
             gh pr edit "$PR_NUMBER" --add-label "review:changes-required"
             if [ "$IS_DRAFT" != "true" ]; then
