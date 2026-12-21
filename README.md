@@ -16,6 +16,10 @@ coexisting with cloud CI) with one command — it sets up tools + credential and
 
 See the hub's [`sandcastle/README.md`](https://github.com/EduardBargues/software-factory-example-home-repo/blob/main/sandcastle/README.md) for details — the runner engine and docs are hub-owned and pulled at `@v0` (ADR-0010).
 
+## Agent tasks
+
+Agent tasks run as GitHub Actions workflows, triggerd by `agent:*` labels on issues and PRs.
+
 ## Dev setup (to contribute code)
 
 ```bash
