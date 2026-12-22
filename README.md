@@ -24,6 +24,10 @@ See the hub's [`sandcastle/README.md`](https://github.com/EduardBargues/software
 
 Installs the Python toolchain (uv, Python 3.12) and the pre-commit hook that runs the brakes.
 
+## Agent tasks
+
+Agent tasks (explore, implement, review) run as GitHub Actions on `agent:*` labels.
+
 ## Brakes
 
 `ruff`, `mypy --strict`, `pytest` (+coverage), plus `gitleaks` / `bandit` /
