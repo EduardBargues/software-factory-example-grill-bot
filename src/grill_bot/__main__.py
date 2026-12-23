@@ -5,11 +5,11 @@ the Events-API envelope immediately and runs this listener on its background thr
 (`process_before_response=False`, the default), so the multi-second turn never delays the ack or
 blocks other events — Slack does not retry. (De-duping retried deliveries is #18.)
 
-Alongside Socket Mode, a background daemon thread polls the child repos every
-`POLL_INTERVAL_SECONDS` for escalations (via `find_escalations`) and opens a grilling session for
-each (via `open_grilling_session`). The poll thread and the @mention listener both touch `sessions`
-now that the opener writes it, so a per-thread lock is still owed (#18). In a container there is no
-`.env`, so `load_dotenv` is a no-op and injected env vars win.
+Alongside Socket Mode, a background daemon thread polls the child repos per
+`GRILL_POLL_INTERVAL_SECONDS` for escalations (via `find_escalations`) and opens a grilling session
+for each (via `open_grilling_session`). The poll thread and the @mention listener both touch
+`sessions` now that the opener writes it, so a per-thread lock is still owed (#18). In a container
+there is no `.env`, so `load_dotenv` is a no-op and injected env vars win.
 """
 
 import logging
@@ -34,10 +34,25 @@ from grill_bot.use_cases.poll_for_escalations import find_escalations
 
 logger = logging.getLogger(__name__)
 
-POLL_INTERVAL_SECONDS = 60
+_DEFAULT_POLL_INTERVAL_SECONDS = 60
 _DEFAULT_GRILL_REPOS = "EduardBargues/software-factory-example-grill-bot"
-# The hub repo whose .claude/skills the bot clones per session (default branch, no pin — ADR-0001).
 _DEFAULT_HUB_REPO = "EduardBargues/software-factory-example-home-repo"
+
+
+def _parse_poll_interval(raw: str | None) -> int:
+    if raw is None:
+        return _DEFAULT_POLL_INTERVAL_SECONDS
+    try:
+        value = int(raw)
+    except ValueError:
+        raise SystemExit(
+            f"GRILL_POLL_INTERVAL_SECONDS must be a positive whole number, got: {raw!r}"
+        ) from None
+    if value <= 0:
+        raise SystemExit(
+            f"GRILL_POLL_INTERVAL_SECONDS must be a positive whole number, got: {raw!r}"
+        )
+    return value
 
 
 def _poll_for_escalations(
@@ -47,13 +62,11 @@ def _poll_for_escalations(
     sessions: list[GrillingSession],
     config: GrillConfig,
 ) -> None:
-    """The poll loop (I/O wiring): every POLL_INTERVAL_SECONDS, detect escalations and open a
-    grilling session for each. Runs on a daemon thread alongside Socket Mode."""
     while True:
         for issue in find_escalations(github_token, repos):
             logger.info("opening grilling session for %s#%s", issue.repo, issue.number)
             open_grilling_session(client, github_token, sessions, issue, config)
-        time.sleep(POLL_INTERVAL_SECONDS)
+        time.sleep(config.poll_interval_seconds)
 
 
 def main() -> None:
@@ -73,6 +86,7 @@ def main() -> None:
             os.environ.get("GRILL_WORKDIR", str(Path.home() / ".grill-bot" / "sessions"))
         ),
         hub_url=CloneUrl(f"https://github.com/{hub_repo}.git"),
+        poll_interval_seconds=_parse_poll_interval(os.environ.get("GRILL_POLL_INTERVAL_SECONDS")),
     )
 
     sessions: list[GrillingSession] = []  # populated per session by the opener

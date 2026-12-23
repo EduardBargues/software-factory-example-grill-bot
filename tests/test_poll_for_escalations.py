@@ -39,3 +39,29 @@ def test_when_grill_repos_is_not_set(scenario: Scenario) -> None:
             "EduardBargues/software-factory-example-grill-bot",
         ],
     )
+
+
+def test_when_grill_poll_interval_seconds_is_set(scenario: Scenario) -> None:
+    given.no_special_setup(scenario)
+    when.the_poll_interval_is_parsed(scenario, env_value="15")
+    then.the_poll_interval_is(scenario, seconds=15)
+
+
+def test_when_grill_poll_interval_seconds_is_not_set(scenario: Scenario) -> None:
+    given.no_special_setup(scenario)
+    when.the_poll_interval_is_parsed(scenario, env_value=None)
+    then.the_poll_interval_is(scenario, seconds=60)
+
+
+def test_when_grill_poll_interval_seconds_is_not_a_positive_whole_number(
+    scenario: Scenario,
+) -> None:
+    given.no_special_setup(scenario)
+    when.the_poll_interval_is_parsed(scenario, env_value="abc")
+    then.the_bot_refused_to_start_naming(scenario, "GRILL_POLL_INTERVAL_SECONDS")
+
+
+def test_when_grill_poll_interval_seconds_is_zero(scenario: Scenario) -> None:
+    given.no_special_setup(scenario)
+    when.the_poll_interval_is_parsed(scenario, env_value="0")
+    then.the_bot_refused_to_start_naming(scenario, "GRILL_POLL_INTERVAL_SECONDS")

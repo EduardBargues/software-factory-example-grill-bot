@@ -25,7 +25,7 @@ def main() -> None:
     load_dotenv(override=False)
     os.environ.setdefault("GRILL_DEFAULT_CHANNEL", os.environ["GRILL_DEV_CHANNEL"])
     os.environ.setdefault("GRILL_REPOS", os.environ.get("GRILL_DEV_REPO", _DEFAULT_DEV_REPO))
-    bot.POLL_INTERVAL_SECONDS = _DEV_POLL_SECONDS
+    os.environ.setdefault("GRILL_POLL_INTERVAL_SECONDS", str(_DEV_POLL_SECONDS))
     print(
         f"Dev bot: polling {os.environ['GRILL_REPOS']} every {_DEV_POLL_SECONDS}s, "
         f"opening sessions in channel {os.environ['GRILL_DEFAULT_CHANNEL']}. Ctrl+C to stop."

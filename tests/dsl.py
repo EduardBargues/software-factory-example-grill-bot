@@ -4,7 +4,7 @@ from pathlib import Path
 
 from pytest_mock import MockerFixture, MockType
 
-from grill_bot.__main__ import _DEFAULT_GRILL_REPOS
+from grill_bot.__main__ import _DEFAULT_GRILL_REPOS, _parse_poll_interval
 from grill_bot.config import GrillConfig
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
@@ -98,6 +98,8 @@ class Scenario:
         self.sessions: list[GrillingSession] = []
         self.detected: list[IssueRef] = []
         self.default_repos: list[str] = []
+        self.poll_interval_seconds: int | None = None
+        self.startup_error: str | None = None
         mocker.patch("grill_bot.adapters.claude.shutil.which", return_value="/usr/bin/claude")
         self.claude_popen: MockType = mocker.patch("grill_bot.adapters.claude.subprocess.Popen")
         self.claude_proc: MockType = self.claude_popen.return_value
@@ -191,11 +193,22 @@ class _When:
     def the_default_repos_are_read(self, scenario: Scenario) -> None:
         scenario.default_repos = [r.strip() for r in _DEFAULT_GRILL_REPOS.split(",") if r.strip()]
 
+    def the_poll_interval_is_parsed(self, scenario: Scenario, *, env_value: str | None) -> None:
+        try:
+            scenario.poll_interval_seconds = _parse_poll_interval(env_value)
+            scenario.startup_error = None
+        except SystemExit as exc:
+            scenario.poll_interval_seconds = None
+            scenario.startup_error = str(exc)
+
     def the_escalation_is_opened(
         self, scenario: Scenario, *, issue: IssueRef, default_channel: str, workdir_base: Path
     ) -> None:
         config = GrillConfig(
-            default_channel=ChannelId(default_channel), workdir_base=workdir_base, hub_url=HUB_URL
+            default_channel=ChannelId(default_channel),
+            workdir_base=workdir_base,
+            hub_url=HUB_URL,
+            poll_interval_seconds=60,
         )
         open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
 
@@ -273,6 +286,13 @@ class _Then:
 
     def the_default_polled_repos_are(self, scenario: Scenario, *, repos: list[str]) -> None:
         assert scenario.default_repos == repos
+
+    def the_poll_interval_is(self, scenario: Scenario, *, seconds: int) -> None:
+        assert scenario.poll_interval_seconds == seconds
+
+    def the_bot_refused_to_start_naming(self, scenario: Scenario, variable: str) -> None:
+        assert scenario.startup_error is not None
+        assert variable in scenario.startup_error
 
     def the_grilling_started(
         self, scenario: Scenario, reply: str, *, in_thread: str, with_session_id: str

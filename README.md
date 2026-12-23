@@ -24,6 +24,19 @@ See the hub's [`sandcastle/README.md`](https://github.com/EduardBargues/software
 
 Installs the Python toolchain (uv, Python 3.12) and the pre-commit hook that runs the brakes.
 
+## Configuration
+
+| Variable | Required | Default | Description |
+|---|---|---|---|
+| `SLACK_BOT_TOKEN` | yes | — | Slack bot token (`xoxb-…`). |
+| `SLACK_APP_TOKEN` | yes | — | Slack app-level token (`xapp-…`) for Socket Mode. |
+| `GITHUB_TOKEN` | yes | — | GitHub token with repo read access. |
+| `GRILL_DEFAULT_CHANNEL` | yes | — | Slack channel ID where new grilling sessions are opened. |
+| `GRILL_REPOS` | no | `EduardBargues/software-factory-example-grill-bot` | Comma-separated list of `owner/repo` repos to poll for escalations. |
+| `GRILL_WORKDIR` | no | `~/.grill-bot/sessions` | Base directory for per-session working trees. |
+| `GRILL_HUB_REPO` | no | `EduardBargues/software-factory-example-home-repo` | Hub repo whose `.claude/skills` are cloned per grilling session. |
+| `GRILL_POLL_INTERVAL_SECONDS` | no | `60` | How often (in seconds) the bot polls repos for escalations. Must be a positive whole number. |
+
 ## Brakes
 
 `ruff`, `mypy --strict`, `pytest` (+coverage), plus `gitleaks` / `bandit` /
