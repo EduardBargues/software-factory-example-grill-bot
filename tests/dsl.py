@@ -4,8 +4,7 @@ from pathlib import Path
 
 from pytest_mock import MockerFixture, MockType
 
-from grill_bot.__main__ import _DEFAULT_GRILL_REPOS
-from grill_bot.config import GrillConfig
+from grill_bot.config import GrillConfig, parse_grill_repos
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.git import CloneUrl
@@ -189,7 +188,7 @@ class _When:
         scenario.detected = find_escalations(GITHUB_TOKEN, repos)
 
     def the_default_repos_are_read(self, scenario: Scenario) -> None:
-        scenario.default_repos = [r.strip() for r in _DEFAULT_GRILL_REPOS.split(",") if r.strip()]
+        scenario.default_repos = parse_grill_repos(None)
 
     def the_escalation_is_opened(
         self, scenario: Scenario, *, issue: IssueRef, default_channel: str, workdir_base: Path

@@ -24,7 +24,7 @@ from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 from slack_sdk import WebClient
 
-from grill_bot.config import GrillConfig
+from grill_bot.config import GrillConfig, parse_grill_repos
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.git import CloneUrl
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, TeamId, ThreadTs, UserId
@@ -35,7 +35,6 @@ from grill_bot.use_cases.poll_for_escalations import find_escalations
 logger = logging.getLogger(__name__)
 
 POLL_INTERVAL_SECONDS = 60
-_DEFAULT_GRILL_REPOS = "EduardBargues/software-factory-example-grill-bot"
 # The hub repo whose .claude/skills the bot clones per session (default branch, no pin — ADR-0001).
 _DEFAULT_HUB_REPO = "EduardBargues/software-factory-example-home-repo"
 
@@ -61,11 +60,7 @@ def main() -> None:
     bot_token = os.environ["SLACK_BOT_TOKEN"]
     app_token = os.environ["SLACK_APP_TOKEN"]
     github_token = os.environ["GITHUB_TOKEN"]
-    repos = [
-        r.strip()
-        for r in os.environ.get("GRILL_REPOS", _DEFAULT_GRILL_REPOS).split(",")
-        if r.strip()
-    ]
+    repos = parse_grill_repos(os.environ.get("GRILL_REPOS"))
     hub_repo = os.environ.get("GRILL_HUB_REPO", _DEFAULT_HUB_REPO)
     config = GrillConfig(
         default_channel=ChannelId(os.environ["GRILL_DEFAULT_CHANNEL"]),
