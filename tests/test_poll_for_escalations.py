@@ -1,5 +1,5 @@
 from grill_bot.models.github import IssueNumber, IssueRef, RepoName
-from tests.dsl import Scenario, given, then, when
+from tests.dsl import DEFAULT_HUB_URL, Scenario, given, then, when
 
 PYTHON_REPO = "owner/python"
 TERRAFORM_REPO = "owner/terraform"
@@ -39,3 +39,27 @@ def test_when_grill_repos_is_not_set(scenario: Scenario) -> None:
             "EduardBargues/software-factory-example-grill-bot",
         ],
     )
+
+
+def test_when_grill_repos_contains_a_bad_format(scenario: Scenario) -> None:
+    given.no_special_setup(scenario)
+    when.grill_repos_env_is_parsed(scenario, "not-a-repo")
+    then.startup_was_rejected_naming(scenario, "GRILL_REPOS")
+
+
+def test_when_grill_repos_is_empty(scenario: Scenario) -> None:
+    given.no_special_setup(scenario)
+    when.grill_repos_env_is_parsed(scenario, "")
+    then.startup_was_rejected_naming(scenario, "GRILL_REPOS")
+
+
+def test_when_hub_repo_is_not_set(scenario: Scenario) -> None:
+    given.no_special_setup(scenario)
+    when.hub_repo_env_is_parsed(scenario, None)
+    then.the_default_hub_url_is(scenario, url=DEFAULT_HUB_URL)
+
+
+def test_when_hub_repo_has_bad_format(scenario: Scenario) -> None:
+    given.no_special_setup(scenario)
+    when.hub_repo_env_is_parsed(scenario, "not-a-repo")
+    then.startup_was_rejected_naming(scenario, "GRILL_HUB_REPO")

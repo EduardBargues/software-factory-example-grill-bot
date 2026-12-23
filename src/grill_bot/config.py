@@ -18,9 +18,27 @@ class GrillConfig:
 
 
 DEFAULT_GRILL_REPOS = "EduardBargues/software-factory-example-grill-bot"
+DEFAULT_GRILL_HUB_REPO = "EduardBargues/software-factory-example-home-repo"
+
+
+def _require_owner_repo(value: str, variable: str) -> str:
+    owner, sep, repo = value.partition("/")
+    if not sep or not owner or not repo or "/" in repo:
+        raise ValueError(f"{variable} must be owner/repo, got: {value!r}")
+    return value
 
 
 def parse_grill_repos(raw: str | None) -> list[str]:
-    return [
-        r.strip() for r in (DEFAULT_GRILL_REPOS if raw is None else raw).split(",") if r.strip()
-    ]
+    text = DEFAULT_GRILL_REPOS if raw is None else raw
+    repos = [r.strip() for r in text.split(",") if r.strip()]
+    if not repos:
+        raise ValueError("GRILL_REPOS must list at least one repo")
+    for repo in repos:
+        _require_owner_repo(repo, "GRILL_REPOS")
+    return repos
+
+
+def parse_hub_repo(raw: str | None) -> CloneUrl:
+    text = DEFAULT_GRILL_HUB_REPO if raw is None else raw
+    _require_owner_repo(text, "GRILL_HUB_REPO")
+    return CloneUrl(f"https://github.com/{text}.git")
