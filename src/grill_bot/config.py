@@ -21,11 +21,10 @@ DEFAULT_GRILL_REPOS = "EduardBargues/software-factory-example-grill-bot"
 DEFAULT_GRILL_HUB_REPO = "EduardBargues/software-factory-example-home-repo"
 
 
-def _require_owner_repo(value: str, variable: str) -> str:
+def _require_owner_repo(value: str, variable: str) -> None:
     owner, sep, repo = value.partition("/")
     if not sep or not owner or not repo or "/" in repo:
         raise ValueError(f"{variable} must be owner/repo, got: {value!r}")
-    return value
 
 
 def parse_grill_repos(raw: str | None) -> list[str]:
