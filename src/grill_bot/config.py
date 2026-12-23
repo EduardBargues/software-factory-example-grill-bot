@@ -21,4 +21,6 @@ DEFAULT_GRILL_REPOS = "EduardBargues/software-factory-example-grill-bot"
 
 
 def parse_grill_repos(raw: str | None) -> list[str]:
-    return [r.strip() for r in (DEFAULT_GRILL_REPOS if raw is None else raw).split(",") if r.strip()]
+    return [
+        r.strip() for r in (DEFAULT_GRILL_REPOS if raw is None else raw).split(",") if r.strip()
+    ]
