@@ -8,7 +8,7 @@ from grill_bot.config import GrillConfig, parse_grill_repos, parse_hub_repo
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.git import CloneUrl
-from grill_bot.models.github import IssueRef, Label
+from grill_bot.models.github import IssueRef, Label, RepoName
 from grill_bot.models.slack import (
     ChannelId,
     Mention,
@@ -101,7 +101,7 @@ class Scenario:
         self.client: MockType = mocker.MagicMock()
         self.sessions: list[GrillingSession] = []
         self.detected: list[IssueRef] = []
-        self.default_repos: list[str] = []
+        self.default_repos: list[RepoName] = []
         self.parsed_hub_url: CloneUrl | None = None
         self.parse_error: ValueError | None = None
         mocker.patch("grill_bot.adapters.claude.shutil.which", return_value="/usr/bin/claude")
@@ -191,7 +191,7 @@ class _When:
         )
         on_bot_mentioned(scenario.client, GITHUB_TOKEN, scenario.sessions, mention)
 
-    def the_repos_are_polled(self, scenario: Scenario, *, repos: list[str]) -> None:
+    def the_repos_are_polled(self, scenario: Scenario, *, repos: list[RepoName]) -> None:
         scenario.detected = find_escalations(GITHUB_TOKEN, repos)
 
     def the_default_repos_are_read(self, scenario: Scenario) -> None:
@@ -291,7 +291,7 @@ class _Then:
     ) -> None:
         assert scenario.detected == expected
 
-    def the_default_polled_repos_are(self, scenario: Scenario, *, repos: list[str]) -> None:
+    def the_default_polled_repos_are(self, scenario: Scenario, *, repos: list[RepoName]) -> None:
         assert scenario.default_repos == repos
 
     def the_default_hub_url_is(self, scenario: Scenario, *, url: CloneUrl) -> None:

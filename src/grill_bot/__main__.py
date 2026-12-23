@@ -26,6 +26,7 @@ from slack_sdk import WebClient
 
 from grill_bot.config import GrillConfig, parse_grill_repos, parse_hub_repo
 from grill_bot.models.domain import GrillingSession
+from grill_bot.models.github import RepoName
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, TeamId, ThreadTs, UserId
 from grill_bot.use_cases.on_bot_mentioned import on_bot_mentioned
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
@@ -39,7 +40,7 @@ POLL_INTERVAL_SECONDS = 60
 def _poll_for_escalations(
     client: WebClient,
     github_token: str,
-    repos: list[str],
+    repos: list[RepoName],
     sessions: list[GrillingSession],
     config: GrillConfig,
 ) -> None:
