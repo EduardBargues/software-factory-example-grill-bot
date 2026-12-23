@@ -8,7 +8,7 @@
     "scripts/dev-setup.sh": 11,
     "scripts/dev_run.py": 1,
     "src/grill_bot/__init__.py": 1,
-    "src/grill_bot/__main__.py": 5,
+    "src/grill_bot/__main__.py": 4,
     "src/grill_bot/adapters/__init__.py": 1,
     "src/grill_bot/adapters/claude.py": 8,
     "src/grill_bot/adapters/file_system.py": 5,

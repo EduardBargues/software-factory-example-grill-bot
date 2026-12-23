@@ -4,11 +4,11 @@ from pathlib import Path
 
 from pytest_mock import MockerFixture, MockType
 
-from grill_bot.config import GrillConfig, parse_grill_repos
+from grill_bot.config import GrillConfig, parse_grill_repos, parse_hub_repo
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.git import CloneUrl
-from grill_bot.models.github import IssueRef, Label
+from grill_bot.models.github import IssueRef, Label, RepoName
 from grill_bot.models.slack import (
     ChannelId,
     Mention,
@@ -39,6 +39,11 @@ USER_ID = "U_HUMAN"
 TEAM_ID = "T_WORKSPACE"
 _WORKDIR = Path("/tmp/grill-test")
 HUB_URL = CloneUrl("https://github.com/owner/hub.git")
+
+
+DEFAULT_HUB_URL = CloneUrl(
+    "https://github.com/EduardBargues/software-factory-example-home-repo.git"
+)
 
 
 @dataclass(frozen=True)
@@ -96,7 +101,9 @@ class Scenario:
         self.client: MockType = mocker.MagicMock()
         self.sessions: list[GrillingSession] = []
         self.detected: list[IssueRef] = []
-        self.default_repos: list[str] = []
+        self.default_repos: list[RepoName] = []
+        self.parsed_hub_url: CloneUrl | None = None
+        self.parse_error: ValueError | None = None
         mocker.patch("grill_bot.adapters.claude.shutil.which", return_value="/usr/bin/claude")
         self.claude_popen: MockType = mocker.patch("grill_bot.adapters.claude.subprocess.Popen")
         self.claude_proc: MockType = self.claude_popen.return_value
@@ -184,11 +191,25 @@ class _When:
         )
         on_bot_mentioned(scenario.client, GITHUB_TOKEN, scenario.sessions, mention)
 
-    def the_repos_are_polled(self, scenario: Scenario, *, repos: list[str]) -> None:
+    def the_repos_are_polled(self, scenario: Scenario, *, repos: list[RepoName]) -> None:
         scenario.detected = find_escalations(GITHUB_TOKEN, repos)
 
     def the_default_repos_are_read(self, scenario: Scenario) -> None:
         scenario.default_repos = parse_grill_repos(None)
+
+    def grill_repos_env_is_parsed(self, scenario: Scenario, raw: str | None) -> None:
+        try:
+            parse_grill_repos(raw)
+            scenario.parse_error = None
+        except ValueError as exc:
+            scenario.parse_error = exc
+
+    def hub_repo_env_is_parsed(self, scenario: Scenario, raw: str | None) -> None:
+        try:
+            scenario.parsed_hub_url = parse_hub_repo(raw)
+            scenario.parse_error = None
+        except ValueError as exc:
+            scenario.parse_error = exc
 
     def the_escalation_is_opened(
         self, scenario: Scenario, *, issue: IssueRef, default_channel: str, workdir_base: Path
@@ -270,8 +291,15 @@ class _Then:
     ) -> None:
         assert scenario.detected == expected
 
-    def the_default_polled_repos_are(self, scenario: Scenario, *, repos: list[str]) -> None:
+    def the_default_polled_repos_are(self, scenario: Scenario, *, repos: list[RepoName]) -> None:
         assert scenario.default_repos == repos
+
+    def the_default_hub_url_is(self, scenario: Scenario, *, url: CloneUrl) -> None:
+        assert scenario.parsed_hub_url == url
+
+    def startup_was_rejected_naming(self, scenario: Scenario, variable: str) -> None:
+        assert scenario.parse_error is not None
+        assert variable in str(scenario.parse_error)
 
     def the_grilling_started(
         self, scenario: Scenario, reply: str, *, in_thread: str, with_session_id: str
