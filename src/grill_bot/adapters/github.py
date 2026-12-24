@@ -1,8 +1,68 @@
 """GitHub adapter — reads issues via PyGithub. Only GitHub lives here; pure functions."""
 
+import re
+from urllib.parse import quote
+
 from github import Auth, Github
 
-from grill_bot.models.github import Issue, IssueNumber, Label, RepoName
+from grill_bot.models.github import (
+    CodeRef,
+    Issue,
+    IssueNumber,
+    IssueRef,
+    Label,
+    LineNumber,
+    PullRequestRef,
+    Reference,
+    ReferenceTarget,
+    ReferenceText,
+    RepoName,
+    RepoPath,
+    WebUrl,
+    WrittenPath,
+)
+
+_REFERENCE_RE = re.compile(
+    r"https://github\.com/(?P<url_repo>[\w-]+/[\w.-]+)/(?P<kind>issues|pull)/(?P<url_number>\d+)"
+    r"(?![A-Za-z0-9/#?])"
+    r"|(?<![A-Za-z0-9./-])(?<![A-Za-z0-9]_)(?P<repo>[A-Za-z0-9-]+/[\w.-]+)#(?P<number>\d+)"
+    r"|(?<![\w./@+-])(?P<path>(?:[\w./@+-]|\[(?:\.\.\.)?\w+\])+):(?P<line>\d+)(?:-\d+)?"
+    r"|(?P<other_url>https?://[^\s`)>]+)"
+)
+
+
+def issue_url(repo: RepoName, number: IssueNumber) -> WebUrl:
+    return WebUrl(f"https://github.com/{repo}/issues/{number}")
+
+
+def pr_url(repo: RepoName, number: IssueNumber) -> WebUrl:
+    return WebUrl(f"https://github.com/{repo}/pull/{number}")
+
+
+def code_url(repo: RepoName, path: RepoPath, line: LineNumber) -> WebUrl:
+    return WebUrl(f"https://github.com/{repo}/blob/HEAD/{quote(path)}#L{line}")
+
+
+def parse_references(text: str) -> list[ReferenceText | Reference]:
+    tokens: list[ReferenceText | Reference] = []
+    end = 0
+    for match in _REFERENCE_RE.finditer(text):
+        if match["other_url"]:
+            continue
+        tokens.append(ReferenceText(text[end : match.start()]))
+        tokens.append(Reference(written=ReferenceText(match[0]), target=_target(match)))
+        end = match.end()
+    tokens.append(ReferenceText(text[end:]))
+    return [token for token in tokens if token]
+
+
+def _target(match: re.Match[str]) -> ReferenceTarget:
+    if match["path"]:
+        return CodeRef(path=WrittenPath(match["path"]), line=LineNumber(int(match["line"])))
+    repo = RepoName(match["url_repo"] or match["repo"])
+    number = IssueNumber(int(match["url_number"] or match["number"]))
+    kind = PullRequestRef if match["kind"] == "pull" else IssueRef
+    return kind(repo=repo, number=number)
 
 
 def fetch_issue(token: str, repo: RepoName, number: IssueNumber) -> Issue:

@@ -5,6 +5,7 @@ adapter never sees another technology's model (one tech per adapter). See CODING
 """
 
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -27,3 +28,11 @@ def remove(path: Path) -> None:
 def write_json(path: Path, data: dict[str, object]) -> None:
     """Writes `data` as pretty JSON to `path`."""
     path.write_text(json.dumps(data, indent=2))
+
+
+def resolve(path: Path) -> Path:
+    return path.resolve()
+
+
+def is_file(path: Path) -> bool:
+    return os.path.isfile(path)

@@ -13,10 +13,10 @@ from slack_sdk import WebClient
 
 from grill_bot.adapters import file_system, git, github, slack
 from grill_bot.config import GrillConfig
-from grill_bot.models.domain import GrillingSession
+from grill_bot.models.domain import REPO_CLONE_DIR, GrillingSession
 from grill_bot.models.git import CloneUrl
 from grill_bot.models.github import IssueRef, Label
-from grill_bot.models.slack import ChannelId, SlackThread, ThreadTs
+from grill_bot.models.slack import ChannelId, LinkUrl, SlackThread, ThreadTs
 
 # An issue body may name the channel to grill in ("Grill in: #specs"); otherwise a default is used.
 _GRILL_IN_RE = re.compile(r"grill in:\s*#?([\w.-]+)", re.IGNORECASE)
@@ -51,7 +51,8 @@ def open_grilling_session(
     """Opens a session for an escalation: post the invite, prepare the workdir, register pending."""
     details = github.fetch_issue(github_token, issue.repo, issue.number)
     channel = _resolve_channel(details.body, config.default_channel)
-    link = f"<{issue.url}|{issue.repo}#{issue.number}>"
+    url = LinkUrl(github.issue_url(issue.repo, issue.number))
+    link = slack.mrkdwn_link(url, issue.label)
     opener = f"Thread to grill issue {link}: {details.title}. Mention me here to start."
     thread_ts = ThreadTs(slack.post_message(client, channel, opener))
     workdir = config.workdir_base / thread_ts
@@ -59,7 +60,7 @@ def open_grilling_session(
     git.clone(config.hub_url, workdir / "hub")
     file_system.copy_tree(workdir / "hub" / ".claude" / "skills", workdir / ".claude" / "skills")
     file_system.remove(workdir / "hub")  # the hub clone was only a vehicle for its skills
-    git.clone(CloneUrl(f"https://github.com/{issue.repo}.git"), workdir / "repo")
+    git.clone(CloneUrl(f"https://github.com/{issue.repo}.git"), workdir / REPO_CLONE_DIR)
     # Pending: no Claude session yet. The first mention in this thread starts it (on_bot_mentioned),
     # which streams the whole opening turn — questions included — live to the human who asked.
     session = GrillingSession(

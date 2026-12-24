@@ -10,14 +10,35 @@ import logging
 from collections.abc import Callable
 from contextlib import suppress
 from dataclasses import replace
+from pathlib import Path
 
 from slack_sdk import WebClient
 
-from grill_bot.adapters import claude, github, slack
+from grill_bot.adapters import claude, file_system, github, slack
 from grill_bot.models.claude import ClaudeSession, EmptyAnswerError, GrillingAnswer
-from grill_bot.models.domain import GrillingSession
-from grill_bot.models.github import Issue
-from grill_bot.models.slack import ChannelId, Mention, MessageTs, Reaction, StreamHandle, ThreadTs
+from grill_bot.models.domain import REPO_CLONE_DIR, GrillingSession
+from grill_bot.models.github import (
+    CodeRef,
+    Issue,
+    IssueRef,
+    PullRequestRef,
+    Reference,
+    ReferenceTarget,
+    RepoPath,
+    WrittenPath,
+)
+from grill_bot.models.slack import (
+    ChannelId,
+    LinkUrl,
+    MarkdownKind,
+    MarkdownPart,
+    MarkdownText,
+    Mention,
+    MessageTs,
+    Reaction,
+    StreamHandle,
+    ThreadTs,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -69,7 +90,7 @@ def _start_grilling(
         opened = claude.start_session(_seed(issue), session.workdir, on_chunk)
         _replace(sessions, session, replace(session, claude_session=opened.session))
 
-    _stream_turn(client, mention, session.slack_thread.thread_ts, run)
+    _stream_turn(client, mention, session, run)
 
 
 def _resume_grilling(
@@ -89,13 +110,13 @@ def _resume_grilling(
     def run(on_chunk: claude.OnChunk) -> None:
         claude.resume_session(claude_session.id, answer, session.workdir, on_chunk)
 
-    _stream_turn(client, mention, session.slack_thread.thread_ts, run)
+    _stream_turn(client, mention, session, run)
 
 
 def _stream_turn(
     client: WebClient,
     mention: Mention,
-    thread_ts: ThreadTs,
+    session: GrillingSession,
     run: Callable[[claude.OnChunk], None],
 ) -> None:
     """Runs one turn while streaming it live to the mentioner: react WORKING, stream, then DONE.
@@ -103,10 +124,11 @@ def _stream_turn(
     On error the stream is finalized, a failure note is posted, and the reaction swaps to FAILED —
     so a slow or broken turn is never silent.
     """
+    thread_ts = session.slack_thread.thread_ts
     slack.add_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING)
     handle = slack.start_stream(client, mention.channel, thread_ts, mention.user, mention.team)
     try:
-        run(_appender(client, handle))
+        run(_appender(client, handle, session))
     except Exception:
         logger.exception("grilling turn failed for %s", thread_ts)
         slack.stop_stream(client, handle)
@@ -119,9 +141,32 @@ def _stream_turn(
     _swap_reaction(client, mention.channel, mention.message_ts, Reaction.WORKING, Reaction.DONE)
 
 
-def _appender(client: WebClient, handle: StreamHandle) -> claude.OnChunk:
+def _appender(client: WebClient, handle: StreamHandle, session: GrillingSession) -> claude.OnChunk:
     """An `OnChunk` that appends each assistant block (blank-line separated) to the live stream."""
-    return lambda text: slack.append_stream(client, handle, f"{text}\n\n")
+    return lambda text: slack.append_stream(client, handle, f"{_linked(text, session)}\n\n")
+
+
+def _linked(text: str, session: GrillingSession) -> str:
+    parts = slack.split_markdown(MarkdownText(text))
+    return "".join(_linked_part(part, session) for part in parts)
+
+
+def _linked_part(part: MarkdownPart, session: GrillingSession) -> str:
+    match part.kind:
+        case MarkdownKind.PROSE:
+            return "".join(
+                _rendered(token.target, token.written, session)
+                if isinstance(token, Reference)
+                else token
+                for token in github.parse_references(part.text)
+            )
+        case MarkdownKind.CODE_SPAN:
+            match github.parse_references(part.code):
+                case [Reference() as reference]:
+                    return _rendered(reference.target, part.text, session)
+            return part.text
+        case MarkdownKind.VERBATIM:
+            return part.text
 
 
 def _seed(issue: Issue) -> str:
@@ -130,6 +175,36 @@ def _seed(issue: Issue) -> str:
         "Use the /grilling skill to grill this GitHub issue into a spec.\n\n"
         f"# {issue.title}\n\n{issue.body}"
     )
+
+
+def _rendered(target: ReferenceTarget, written: str, session: GrillingSession) -> str:
+    label: str
+    match target:
+        case IssueRef():
+            url = github.issue_url(target.repo, target.number)
+            label = target.label
+        case PullRequestRef():
+            url = github.pr_url(target.repo, target.number)
+            label = target.label
+        case CodeRef():
+            path = _repo_path(target.path, session.workdir)
+            if path is None:
+                return written
+            url = github.code_url(session.issue.repo, path, target.line)
+            label = written
+    return slack.markdown_link(LinkUrl(url), label)
+
+
+def _repo_path(written: WrittenPath, workdir: Path) -> RepoPath | None:
+    clone = file_system.resolve(workdir / REPO_CLONE_DIR)
+    for base in (clone, clone.parent):
+        candidate = file_system.resolve(base / written)
+        if not candidate.is_relative_to(clone):
+            continue
+        path = candidate.relative_to(clone)
+        if ".git" not in path.parts and file_system.is_file(candidate):
+            return RepoPath(path.as_posix())
+    return None
 
 
 def _session_for(

@@ -11,6 +11,8 @@ from grill_bot.models.claude import ClaudeSession
 from grill_bot.models.github import IssueRef
 from grill_bot.models.slack import SlackThread
 
+REPO_CLONE_DIR = Path("repo")
+
 
 @dataclass(frozen=True)
 class GrillingSession:

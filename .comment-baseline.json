@@ -20,7 +20,7 @@
     "src/grill_bot/models/claude.py": 6,
     "src/grill_bot/models/domain.py": 2,
     "src/grill_bot/models/git.py": 2,
-    "src/grill_bot/models/github.py": 7,
+    "src/grill_bot/models/github.py": 6,
     "src/grill_bot/models/slack.py": 7,
     "src/grill_bot/use_cases/__init__.py": 1,
     "src/grill_bot/use_cases/on_bot_mentioned.py": 10,
