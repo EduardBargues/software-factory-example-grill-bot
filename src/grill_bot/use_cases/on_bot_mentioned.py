@@ -22,12 +22,17 @@ from grill_bot.models.github import (
     Issue,
     IssueRef,
     PullRequestRef,
+    Reference,
+    ReferenceTarget,
     RepoPath,
-    WebUrl,
+    WrittenPath,
 )
 from grill_bot.models.slack import (
     ChannelId,
     LinkUrl,
+    MarkdownKind,
+    MarkdownPart,
+    MarkdownText,
     Mention,
     MessageTs,
     Reaction,
@@ -142,12 +147,26 @@ def _appender(client: WebClient, handle: StreamHandle, session: GrillingSession)
 
 
 def _linked(text: str, session: GrillingSession) -> str:
-    for reference in reversed(github.find_references(text)):
-        url = _url(reference.target, session)
-        if url is not None:
-            link = slack.markdown_link(LinkUrl(url), reference.label)
-            text = text[: reference.start] + link + text[reference.end :]
-    return text
+    parts = slack.split_markdown(MarkdownText(text))
+    return "".join(_linked_part(part, session) for part in parts)
+
+
+def _linked_part(part: MarkdownPart, session: GrillingSession) -> str:
+    match part.kind:
+        case MarkdownKind.PROSE:
+            return "".join(
+                _rendered(token.target, token.written, session)
+                if isinstance(token, Reference)
+                else token
+                for token in github.parse_references(part.text)
+            )
+        case MarkdownKind.CODE_SPAN:
+            match github.parse_references(part.code):
+                case [Reference() as reference]:
+                    return _rendered(reference.target, part.text, session)
+            return part.text
+        case MarkdownKind.VERBATIM:
+            return part.text
 
 
 def _seed(issue: Issue) -> str:
@@ -158,18 +177,24 @@ def _seed(issue: Issue) -> str:
     )
 
 
-def _url(target: IssueRef | PullRequestRef | CodeRef, session: GrillingSession) -> WebUrl | None:
+def _rendered(target: ReferenceTarget, written: str, session: GrillingSession) -> str:
     match target:
         case IssueRef():
-            return github.issue_url(target.repo, target.number)
+            url = github.issue_url(target.repo, target.number)
+            label = f"{target.repo}#{target.number}"
         case PullRequestRef():
-            return github.pr_url(target.repo, target.number)
+            url = github.pr_url(target.repo, target.number)
+            label = f"{target.repo}#{target.number}"
         case CodeRef():
             path = _repo_path(target.path, session.workdir)
-            return None if path is None else github.code_url(session.issue.repo, path, target.line)
+            if path is None:
+                return written
+            url = github.code_url(session.issue.repo, path, target.line)
+            label = written
+    return slack.markdown_link(LinkUrl(url), label)
 
 
-def _repo_path(cited: RepoPath, workdir: Path) -> RepoPath | None:
+def _repo_path(cited: WrittenPath, workdir: Path) -> RepoPath | None:
     clone = file_system.resolve(workdir / "repo")
     for base in (clone, clone.parent):
         candidate = file_system.resolve(base / cited)

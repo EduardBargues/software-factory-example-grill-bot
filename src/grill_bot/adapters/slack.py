@@ -12,6 +12,9 @@ from slack_sdk.web import SlackResponse
 from grill_bot.models.slack import (
     ChannelId,
     LinkUrl,
+    MarkdownKind,
+    MarkdownPart,
+    MarkdownText,
     MessageTs,
     Reaction,
     StreamHandle,
@@ -21,6 +24,10 @@ from grill_bot.models.slack import (
 )
 
 _MENTION_RE = re.compile(r"<@[A-Z0-9]+>")
+_MARKDOWN_RE = re.compile(
+    r"(?P<verbatim>```[\s\S]*?(?:```|\Z)|\[[^\]\n]*\]\([^)\n]*\))"
+    r"|(?P<span>`(?P<code>[^`\n]*)`)"
+)
 
 
 def strip_mentions(text: str) -> str:
@@ -34,6 +41,23 @@ def link(url: LinkUrl, text: str) -> str:
 
 def markdown_link(url: LinkUrl, text: str) -> str:
     return f"[{text}]({url})"
+
+
+def split_markdown(markdown_text: MarkdownText) -> list[MarkdownPart]:
+    parts: list[MarkdownPart] = []
+    end = 0
+    for match in _MARKDOWN_RE.finditer(markdown_text):
+        prose = MarkdownText(markdown_text[end : match.start()])
+        parts.append(MarkdownPart(MarkdownKind.PROSE, prose))
+        whole = MarkdownText(match[0])
+        if match["span"]:
+            code = MarkdownText(match["code"])
+            parts.append(MarkdownPart(MarkdownKind.CODE_SPAN, whole, code))
+        else:
+            parts.append(MarkdownPart(MarkdownKind.VERBATIM, whole))
+        end = match.end()
+    parts.append(MarkdownPart(MarkdownKind.PROSE, MarkdownText(markdown_text[end:])))
+    return parts
 
 
 def post_message(

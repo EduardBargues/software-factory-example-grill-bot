@@ -12,6 +12,7 @@ MessageTs = NewType("MessageTs", str)
 UserId = NewType("UserId", str)
 TeamId = NewType("TeamId", str)
 LinkUrl = NewType("LinkUrl", str)
+MarkdownText = NewType("MarkdownText", str)
 
 
 class Reaction(StrEnum):
@@ -20,6 +21,19 @@ class Reaction(StrEnum):
     WORKING = "eyes"
     DONE = "white_check_mark"
     FAILED = "warning"
+
+
+class MarkdownKind(StrEnum):
+    PROSE = "prose"
+    CODE_SPAN = "code_span"
+    VERBATIM = "verbatim"
+
+
+@dataclass(frozen=True)
+class MarkdownPart:
+    kind: MarkdownKind
+    text: MarkdownText
+    code: MarkdownText = MarkdownText("")
 
 
 @dataclass(frozen=True)

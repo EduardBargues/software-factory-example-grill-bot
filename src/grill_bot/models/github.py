@@ -11,6 +11,8 @@ IssueNumber = NewType("IssueNumber", int)
 WebUrl = NewType("WebUrl", str)
 RepoPath = NewType("RepoPath", str)
 LineNumber = NewType("LineNumber", int)
+WrittenPath = NewType("WrittenPath", str)
+ReferenceText = NewType("ReferenceText", str)
 
 
 class Label(StrEnum):
@@ -40,16 +42,17 @@ class PullRequestRef:
 
 @dataclass(frozen=True)
 class CodeRef:
-    path: RepoPath
+    path: WrittenPath
     line: LineNumber
+
+
+ReferenceTarget = IssueRef | PullRequestRef | CodeRef
 
 
 @dataclass(frozen=True)
 class Reference:
-    start: int
-    end: int
-    label: str
-    target: IssueRef | PullRequestRef | CodeRef
+    written: ReferenceText
+    target: ReferenceTarget
 
 
 @dataclass(frozen=True)

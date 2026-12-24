@@ -13,20 +13,20 @@ from grill_bot.models.github import (
     LineNumber,
     PullRequestRef,
     Reference,
+    ReferenceTarget,
+    ReferenceText,
     RepoName,
     RepoPath,
     WebUrl,
+    WrittenPath,
 )
 
 _REFERENCE_RE = re.compile(
-    r"(?P<skip_block>```[\s\S]*?(?:```|\Z)|\[[^\]\n]*\]\([^)\n]*\))"
-    r"|(?P<tick>`?)(?:"
     r"https://github\.com/(?P<url_repo>[\w-]+/[\w.-]+)/(?P<kind>issues|pull)/(?P<url_number>\d+)"
     r"(?![\w/#?])"
     r"|(?<![\w./-])(?P<repo>[\w-]+/[\w.-]+)#(?P<number>\d+)"
     r"|(?<![\w./-])(?P<path>[\w./-]+):(?P<line>\d+)(?:-\d+)?"
-    r")(?P=tick)"
-    r"|(?P<skip_inline>https?://[^\s`)>]+|`[^`\n]*`)"
+    r"|(?P<other_url>https?://[^\s`)>]+)"
 )
 
 
@@ -42,23 +42,26 @@ def code_url(repo: RepoName, path: RepoPath, line: LineNumber) -> WebUrl:
     return WebUrl(f"https://github.com/{repo}/blob/HEAD/{path}#L{line}")
 
 
-def find_references(text: str) -> list[Reference]:
-    return [
-        _reference(match)
-        for match in _REFERENCE_RE.finditer(text)
-        if not (match["skip_block"] or match["skip_inline"])
-    ]
+def parse_references(text: str) -> list[ReferenceText | Reference]:
+    tokens: list[ReferenceText | Reference] = []
+    end = 0
+    for match in _REFERENCE_RE.finditer(text):
+        if match["other_url"]:
+            continue
+        tokens.append(ReferenceText(text[end : match.start()]))
+        tokens.append(Reference(written=ReferenceText(match[0]), target=_target(match)))
+        end = match.end()
+    tokens.append(ReferenceText(text[end:]))
+    return [token for token in tokens if token]
 
 
-def _reference(match: re.Match[str]) -> Reference:
+def _target(match: re.Match[str]) -> ReferenceTarget:
     if match["path"]:
-        code = CodeRef(path=RepoPath(match["path"]), line=LineNumber(int(match["line"])))
-        return Reference(match.start(), match.end(), match[0], code)
+        return CodeRef(path=WrittenPath(match["path"]), line=LineNumber(int(match["line"])))
     repo = RepoName(match["url_repo"] or match["repo"])
     number = IssueNumber(int(match["url_number"] or match["number"]))
     kind = PullRequestRef if match["kind"] == "pull" else IssueRef
-    target = kind(repo=repo, number=number)
-    return Reference(match.start(), match.end(), f"{target.repo}#{target.number}", target)
+    return kind(repo=repo, number=number)
 
 
 def fetch_issue(token: str, repo: RepoName, number: IssueNumber) -> Issue:
