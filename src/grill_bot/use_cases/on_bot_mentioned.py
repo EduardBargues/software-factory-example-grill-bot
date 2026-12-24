@@ -195,10 +195,10 @@ def _rendered(target: ReferenceTarget, written: str, session: GrillingSession) -
     return slack.markdown_link(LinkUrl(url), label)
 
 
-def _repo_path(cited: WrittenPath, workdir: Path) -> RepoPath | None:
+def _repo_path(written: WrittenPath, workdir: Path) -> RepoPath | None:
     clone = file_system.resolve(workdir / REPO_CLONE_DIR)
     for base in (clone, clone.parent):
-        candidate = file_system.resolve(base / cited)
+        candidate = file_system.resolve(base / written)
         if not candidate.is_relative_to(clone):
             continue
         path = candidate.relative_to(clone)

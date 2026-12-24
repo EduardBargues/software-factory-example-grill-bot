@@ -5,7 +5,7 @@ THREAD_TS = "123.456"
 ISSUE_REF = IssueRef(repo=RepoName("owner/repo"), number=IssueNumber(42))
 
 
-def test_when_a_reply_cites_an_issue_by_number(scenario: Scenario) -> None:
+def test_when_a_reply_points_at_an_issue_by_number(scenario: Scenario) -> None:
     given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
     given.claude_will_reply(scenario, "Does `owner/other#7` overlap with owner/repo#42?")
     when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
@@ -16,7 +16,7 @@ def test_when_a_reply_cites_an_issue_by_number(scenario: Scenario) -> None:
     )
 
 
-def test_when_a_reply_cites_issue_and_pr_urls(scenario: Scenario) -> None:
+def test_when_a_reply_points_at_issue_and_pr_urls(scenario: Scenario) -> None:
     given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
     given.claude_will_reply(
         scenario,
@@ -30,7 +30,7 @@ def test_when_a_reply_cites_issue_and_pr_urls(scenario: Scenario) -> None:
     )
 
 
-def test_when_a_reply_cites_code_paths(scenario: Scenario) -> None:
+def test_when_a_reply_points_at_code_paths(scenario: Scenario) -> None:
     given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
     given.the_session_repo_will_hold(scenario, "src/app.py")
     given.claude_will_reply(scenario, "Compare src/app.py:12 with `repo/src/app.py:30-41`.")
@@ -105,7 +105,7 @@ def test_when_a_reply_italicises_references(scenario: Scenario) -> None:
     )
 
 
-def test_when_a_reply_cites_a_path_with_symbols(scenario: Scenario) -> None:
+def test_when_a_reply_points_at_a_path_with_symbols(scenario: Scenario) -> None:
     given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
     given.the_session_repo_will_hold(scenario, "@types/a+b/[id].ts")
     given.claude_will_reply(scenario, "[@types/a+b/[id].ts:3]")
