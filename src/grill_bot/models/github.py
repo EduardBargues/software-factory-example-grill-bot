@@ -33,11 +33,19 @@ class IssueRef:
     repo: RepoName
     number: IssueNumber
 
+    @property
+    def label(self) -> ReferenceText:
+        return ReferenceText(f"{self.repo}#{self.number}")
+
 
 @dataclass(frozen=True)
 class PullRequestRef:
     repo: RepoName
     number: IssueNumber
+
+    @property
+    def label(self) -> ReferenceText:
+        return ReferenceText(f"{self.repo}#{self.number}")
 
 
 @dataclass(frozen=True)

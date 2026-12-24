@@ -178,13 +178,14 @@ def _seed(issue: Issue) -> str:
 
 
 def _rendered(target: ReferenceTarget, written: str, session: GrillingSession) -> str:
+    label: str
     match target:
         case IssueRef():
             url = github.issue_url(target.repo, target.number)
-            label = f"{target.repo}#{target.number}"
+            label = target.label
         case PullRequestRef():
             url = github.pr_url(target.repo, target.number)
-            label = f"{target.repo}#{target.number}"
+            label = target.label
         case CodeRef():
             path = _repo_path(target.path, session.workdir)
             if path is None:

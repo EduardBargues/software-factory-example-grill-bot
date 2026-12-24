@@ -52,7 +52,7 @@ def open_grilling_session(
     details = github.fetch_issue(github_token, issue.repo, issue.number)
     channel = _resolve_channel(details.body, config.default_channel)
     url = LinkUrl(github.issue_url(issue.repo, issue.number))
-    link = slack.mrkdwn_link(url, f"{issue.repo}#{issue.number}")
+    link = slack.mrkdwn_link(url, issue.label)
     opener = f"Thread to grill issue {link}: {details.title}. Mention me here to start."
     thread_ts = ThreadTs(slack.post_message(client, channel, opener))
     workdir = config.workdir_base / thread_ts
