@@ -89,3 +89,17 @@ def test_when_a_reply_holds_links_and_code_already(scenario: Scenario) -> None:
     given.claude_will_reply(scenario, reply)
     when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
     then.the_bot_streamed(scenario, reply)
+
+
+def test_when_a_reply_italicises_references(scenario: Scenario) -> None:
+    given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+    given.claude_will_reply(
+        scenario,
+        "_owner/repo#7_ and _https://github.com/owner/repo/pull/8_, not my_owner/repo#7",
+    )
+    when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
+    then.the_bot_streamed(
+        scenario,
+        "_[owner/repo#7](https://github.com/owner/repo/issues/7)_ and "
+        "_[owner/repo#8](https://github.com/owner/repo/pull/8)_, not my_owner/repo#7",
+    )

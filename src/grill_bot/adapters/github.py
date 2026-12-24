@@ -23,8 +23,8 @@ from grill_bot.models.github import (
 
 _REFERENCE_RE = re.compile(
     r"https://github\.com/(?P<url_repo>[\w-]+/[\w.-]+)/(?P<kind>issues|pull)/(?P<url_number>\d+)"
-    r"(?![\w/#?])"
-    r"|(?<![\w./-])(?P<repo>[\w-]+/[\w.-]+)#(?P<number>\d+)"
+    r"(?![A-Za-z0-9/#?])"
+    r"|(?<![A-Za-z0-9./-])(?<![A-Za-z0-9]_)(?P<repo>[A-Za-z0-9-]+/[\w.-]+)#(?P<number>\d+)"
     r"|(?<![\w./-])(?P<path>[\w./-]+):(?P<line>\d+)(?:-\d+)?"
     r"|(?P<other_url>https?://[^\s`)>]+)"
 )
