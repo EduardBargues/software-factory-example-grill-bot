@@ -8,6 +8,9 @@ from typing import NewType
 # string or an issue number can't be passed where some other string/int is expected.
 RepoName = NewType("RepoName", str)
 IssueNumber = NewType("IssueNumber", int)
+WebUrl = NewType("WebUrl", str)
+RepoPath = NewType("RepoPath", str)
+LineNumber = NewType("LineNumber", int)
 
 
 class Label(StrEnum):
@@ -28,10 +31,25 @@ class IssueRef:
     repo: RepoName
     number: IssueNumber
 
-    @property
-    def url(self) -> str:
-        """The issue's web URL on GitHub."""
-        return f"https://github.com/{self.repo}/issues/{self.number}"
+
+@dataclass(frozen=True)
+class PullRequestRef:
+    repo: RepoName
+    number: IssueNumber
+
+
+@dataclass(frozen=True)
+class CodeRef:
+    path: RepoPath
+    line: LineNumber
+
+
+@dataclass(frozen=True)
+class Reference:
+    start: int
+    end: int
+    label: str
+    target: IssueRef | PullRequestRef | CodeRef
 
 
 @dataclass(frozen=True)

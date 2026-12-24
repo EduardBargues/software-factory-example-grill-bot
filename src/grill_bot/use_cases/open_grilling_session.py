@@ -16,7 +16,7 @@ from grill_bot.config import GrillConfig
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.git import CloneUrl
 from grill_bot.models.github import IssueRef, Label
-from grill_bot.models.slack import ChannelId, SlackThread, ThreadTs
+from grill_bot.models.slack import ChannelId, LinkUrl, SlackThread, ThreadTs
 
 # An issue body may name the channel to grill in ("Grill in: #specs"); otherwise a default is used.
 _GRILL_IN_RE = re.compile(r"grill in:\s*#?([\w.-]+)", re.IGNORECASE)
@@ -51,7 +51,8 @@ def open_grilling_session(
     """Opens a session for an escalation: post the invite, prepare the workdir, register pending."""
     details = github.fetch_issue(github_token, issue.repo, issue.number)
     channel = _resolve_channel(details.body, config.default_channel)
-    link = f"<{issue.url}|{issue.repo}#{issue.number}>"
+    url = LinkUrl(github.issue_url(issue.repo, issue.number))
+    link = slack.link(url, f"{issue.repo}#{issue.number}")
     opener = f"Thread to grill issue {link}: {details.title}. Mention me here to start."
     thread_ts = ThreadTs(slack.post_message(client, channel, opener))
     workdir = config.workdir_base / thread_ts

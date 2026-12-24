@@ -27,3 +27,7 @@ def remove(path: Path) -> None:
 def write_json(path: Path, data: dict[str, object]) -> None:
     """Writes `data` as pretty JSON to `path`."""
     path.write_text(json.dumps(data, indent=2))
+
+
+def is_file(path: Path) -> bool:
+    return path.is_file()

@@ -11,6 +11,7 @@ from slack_sdk.web import SlackResponse
 
 from grill_bot.models.slack import (
     ChannelId,
+    LinkUrl,
     MessageTs,
     Reaction,
     StreamHandle,
@@ -25,6 +26,14 @@ _MENTION_RE = re.compile(r"<@[A-Z0-9]+>")
 def strip_mentions(text: str) -> str:
     """Removes Slack mentions (`<@U…>`) and surrounding whitespace."""
     return _MENTION_RE.sub("", text).strip()
+
+
+def link(url: LinkUrl, text: str) -> str:
+    return f"<{url}|{text}>"
+
+
+def markdown_link(url: LinkUrl, text: str) -> str:
+    return f"[{text}]({url})"
 
 
 def post_message(

@@ -37,7 +37,6 @@ OPENER_TS = "opener.ts.001"
 STREAM_TS = "stream.ts.001"
 USER_ID = "U_HUMAN"
 TEAM_ID = "T_WORKSPACE"
-_WORKDIR = Path("/tmp/grill-test")
 HUB_URL = CloneUrl("https://github.com/owner/hub.git")
 
 
@@ -97,7 +96,8 @@ def _stream_lines(reply: str) -> list[str]:
 
 
 class Scenario:
-    def __init__(self, mocker: MockerFixture) -> None:
+    def __init__(self, mocker: MockerFixture, workdir_base: Path) -> None:
+        self.workdir_base = workdir_base
         self.client: MockType = mocker.MagicMock()
         self.sessions: list[GrillingSession] = []
         self.detected: list[IssueRef] = []
@@ -140,7 +140,7 @@ class _Given:
                 slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
                 issue=issue,
                 claude_session=ClaudeSession(id=SessionId(session_id)),
-                workdir=_WORKDIR / in_thread,
+                workdir=scenario.workdir_base / in_thread,
             )
         )
 
@@ -152,12 +152,17 @@ class _Given:
                 slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
                 issue=issue,
                 claude_session=None,
-                workdir=_WORKDIR / in_thread,
+                workdir=scenario.workdir_base / in_thread,
             )
         )
 
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
         scenario.claude_proc.stdout = _stream_lines(reply)
+
+    def the_session_repo_will_hold(self, scenario: Scenario, path: str) -> None:
+        file = scenario.sessions[0].workdir / "repo" / path
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text("")
 
     def claude_will_fail(self, scenario: Scenario) -> None:
         scenario.claude_proc.wait.return_value = 1
@@ -251,13 +256,16 @@ class _Then:
         scenario.claude_proc.stdin.write.assert_called_once_with(with_answer)
         assert "--allowedTools" in command
         assert "Edit" not in command
-        assert scenario.claude_popen.call_args.kwargs["cwd"] == _WORKDIR / in_thread
+        assert scenario.claude_popen.call_args.kwargs["cwd"] == scenario.workdir_base / in_thread
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.DONE
         )
+
+    def the_bot_streamed(self, scenario: Scenario, reply: str) -> None:
+        assert _streamed_text(scenario) == f"{reply}\n\n"
 
     def the_bot_reported_a_failure(self, scenario: Scenario, *, in_thread: str) -> None:
         scenario.client.chat_postMessage.assert_called_once_with(
@@ -332,6 +340,9 @@ class _Then:
         assert posts[0].kwargs["channel"] == in_channel
         assert posts[0].kwargs["thread_ts"] is None
         assert "Mention me here to start" in posts[0].kwargs["text"]
+        number = for_issue.number
+        link = f"<https://github.com/{for_issue.repo}/issues/{number}|{for_issue.repo}#{number}>"
+        assert link in posts[0].kwargs["text"]
         scenario.claude_popen.assert_not_called()
         scenario.client.chat_startStream.assert_not_called()
         assert len(scenario.sessions) == 1

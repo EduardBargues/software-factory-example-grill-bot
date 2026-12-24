@@ -11,6 +11,7 @@ ThreadTs = NewType("ThreadTs", str)
 MessageTs = NewType("MessageTs", str)
 UserId = NewType("UserId", str)
 TeamId = NewType("TeamId", str)
+LinkUrl = NewType("LinkUrl", str)
 
 
 class Reaction(StrEnum):
