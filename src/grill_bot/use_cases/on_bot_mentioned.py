@@ -16,7 +16,7 @@ from slack_sdk import WebClient
 
 from grill_bot.adapters import claude, file_system, github, slack
 from grill_bot.models.claude import ClaudeSession, EmptyAnswerError, GrillingAnswer
-from grill_bot.models.domain import GrillingSession
+from grill_bot.models.domain import REPO_CLONE_DIR, GrillingSession
 from grill_bot.models.github import (
     CodeRef,
     Issue,
@@ -196,7 +196,7 @@ def _rendered(target: ReferenceTarget, written: str, session: GrillingSession) -
 
 
 def _repo_path(cited: WrittenPath, workdir: Path) -> RepoPath | None:
-    clone = file_system.resolve(workdir / "repo")
+    clone = file_system.resolve(workdir / REPO_CLONE_DIR)
     for base in (clone, clone.parent):
         candidate = file_system.resolve(base / cited)
         if not candidate.is_relative_to(clone):

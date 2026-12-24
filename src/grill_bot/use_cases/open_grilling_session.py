@@ -13,7 +13,7 @@ from slack_sdk import WebClient
 
 from grill_bot.adapters import file_system, git, github, slack
 from grill_bot.config import GrillConfig
-from grill_bot.models.domain import GrillingSession
+from grill_bot.models.domain import REPO_CLONE_DIR, GrillingSession
 from grill_bot.models.git import CloneUrl
 from grill_bot.models.github import IssueRef, Label
 from grill_bot.models.slack import ChannelId, LinkUrl, SlackThread, ThreadTs
@@ -60,7 +60,7 @@ def open_grilling_session(
     git.clone(config.hub_url, workdir / "hub")
     file_system.copy_tree(workdir / "hub" / ".claude" / "skills", workdir / ".claude" / "skills")
     file_system.remove(workdir / "hub")  # the hub clone was only a vehicle for its skills
-    git.clone(CloneUrl(f"https://github.com/{issue.repo}.git"), workdir / "repo")
+    git.clone(CloneUrl(f"https://github.com/{issue.repo}.git"), workdir / REPO_CLONE_DIR)
     # Pending: no Claude session yet. The first mention in this thread starts it (on_bot_mentioned),
     # which streams the whole opening turn — questions included — live to the human who asked.
     session = GrillingSession(
