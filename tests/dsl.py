@@ -160,9 +160,17 @@ class _Given:
         scenario.claude_proc.stdout = _stream_lines(reply)
 
     def the_session_repo_will_hold(self, scenario: Scenario, path: str) -> None:
-        file = scenario.sessions[0].workdir / "repo" / path
+        self.the_session_workdir_will_hold(scenario, f"repo/{path}")
+
+    def the_session_workdir_will_hold(self, scenario: Scenario, path: str) -> None:
+        file = scenario.sessions[0].workdir / path
         file.parent.mkdir(parents=True, exist_ok=True)
         file.write_text("")
+
+    def the_session_repo_will_symlink(self, scenario: Scenario, path: str, *, to: str) -> None:
+        link = scenario.sessions[0].workdir / "repo" / path
+        link.parent.mkdir(parents=True, exist_ok=True)
+        link.symlink_to(to)
 
     def claude_will_fail(self, scenario: Scenario) -> None:
         scenario.claude_proc.wait.return_value = 1

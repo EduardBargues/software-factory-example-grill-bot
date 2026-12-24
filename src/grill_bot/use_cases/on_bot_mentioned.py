@@ -170,10 +170,14 @@ def _url(target: IssueRef | PullRequestRef | CodeRef, session: GrillingSession) 
 
 
 def _repo_path(cited: RepoPath, workdir: Path) -> RepoPath | None:
-    clone = workdir / "repo"
-    for candidate in (clone / cited, workdir / cited):
-        if candidate.is_relative_to(clone) and file_system.is_file(candidate):
-            return RepoPath(candidate.relative_to(clone).as_posix())
+    clone = file_system.resolve(workdir / "repo")
+    for base in (clone, clone.parent):
+        candidate = file_system.resolve(base / cited)
+        if not candidate.is_relative_to(clone):
+            continue
+        path = candidate.relative_to(clone)
+        if ".git" not in path.parts and file_system.is_file(candidate):
+            return RepoPath(path.as_posix())
     return None
 
 

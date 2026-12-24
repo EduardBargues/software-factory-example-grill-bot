@@ -29,5 +29,9 @@ def write_json(path: Path, data: dict[str, object]) -> None:
     path.write_text(json.dumps(data, indent=2))
 
 
+def resolve(path: Path) -> Path:
+    return path.resolve()
+
+
 def is_file(path: Path) -> bool:
     return path.is_file()

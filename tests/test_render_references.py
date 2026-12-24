@@ -54,3 +54,14 @@ def test_when_a_reply_holds_nothing_to_link(scenario: Scenario) -> None:
     given.claude_will_reply(scenario, reply)
     when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
     then.the_bot_streamed(scenario, reply)
+
+
+def test_when_a_reply_points_outside_the_repo_clone(scenario: Scenario) -> None:
+    reply = "See ../session.json:1, repo/../session.json:1, escape.json:1 and .git/config:1."
+    given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+    given.the_session_workdir_will_hold(scenario, "session.json")
+    given.the_session_repo_will_hold(scenario, ".git/config")
+    given.the_session_repo_will_symlink(scenario, "escape.json", to="../session.json")
+    given.claude_will_reply(scenario, reply)
+    when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
+    then.the_bot_streamed(scenario, reply)
