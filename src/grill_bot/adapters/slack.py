@@ -37,7 +37,7 @@ def strip_mentions(text: str) -> str:
     return _MENTION_RE.sub("", text).strip()
 
 
-def link(url: LinkUrl, text: str) -> str:
+def mrkdwn_link(url: LinkUrl, text: str) -> str:
     return f"<{url}|{text}>"
 
 
