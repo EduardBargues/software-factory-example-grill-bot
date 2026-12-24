@@ -73,3 +73,19 @@ def test_when_a_reply_holds_an_overlong_path(scenario: Scenario) -> None:
     given.claude_will_reply(scenario, reply)
     when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
     then.the_bot_streamed(scenario, reply)
+
+
+def test_when_a_reply_holds_links_and_code_already(scenario: Scenario) -> None:
+    reply = (
+        "Read <https://github.com/owner/repo/issues/7> or "
+        "<https://github.com/owner/repo/pull/8|owner/repo#8>, "
+        "then [see [1]](src/app.py:1) and [the\napp](src/app.py:1).\n"
+        "``echo ` src/app.py:1``\n"
+        "~~~\nsrc/app.py:1\n~~~\n"
+        "````\n```\nowner/repo#7\n```\n````"
+    )
+    given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+    given.the_session_repo_will_hold(scenario, "src/app.py")
+    given.claude_will_reply(scenario, reply)
+    when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
+    then.the_bot_streamed(scenario, reply)

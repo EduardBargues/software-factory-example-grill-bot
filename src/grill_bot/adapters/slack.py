@@ -25,8 +25,10 @@ from grill_bot.models.slack import (
 
 _MENTION_RE = re.compile(r"<@[A-Z0-9]+>")
 _MARKDOWN_RE = re.compile(
-    r"(?P<verbatim>```[\s\S]*?(?:```|\Z)|\[[^\]\n]*\]\([^)\n]*\))"
-    r"|(?P<span>`(?P<code>[^`\n]*)`)"
+    r"(?P<verbatim>(?P<fence>`{3,}|~{3,})[\s\S]*?(?:(?P=fence)|\Z)"
+    r"|\[(?:[^\[\]]|\[[^\[\]]*\])*\]\([^)\n]*\)"
+    r"|<https?://[^>\n]*>)"
+    r"|(?P<span>(?<!`)(?P<tick>`+)(?!`)(?P<code>[^\n]*?)(?<!`)(?P=tick)(?!`))"
 )
 
 
