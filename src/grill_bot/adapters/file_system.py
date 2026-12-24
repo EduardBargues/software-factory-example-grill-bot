@@ -5,6 +5,7 @@ adapter never sees another technology's model (one tech per adapter). See CODING
 """
 
 import json
+import os
 import shutil
 from pathlib import Path
 
@@ -34,4 +35,4 @@ def resolve(path: Path) -> Path:
 
 
 def is_file(path: Path) -> bool:
-    return path.is_file()
+    return os.path.isfile(path)

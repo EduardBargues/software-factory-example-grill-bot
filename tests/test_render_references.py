@@ -65,3 +65,11 @@ def test_when_a_reply_points_outside_the_repo_clone(scenario: Scenario) -> None:
     given.claude_will_reply(scenario, reply)
     when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
     then.the_bot_streamed(scenario, reply)
+
+
+def test_when_a_reply_holds_an_overlong_path(scenario: Scenario) -> None:
+    reply = f"See {'a' * 300}.py:1."
+    given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+    given.claude_will_reply(scenario, reply)
+    when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
+    then.the_bot_streamed(scenario, reply)
