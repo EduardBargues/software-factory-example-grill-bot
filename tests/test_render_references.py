@@ -103,3 +103,15 @@ def test_when_a_reply_italicises_references(scenario: Scenario) -> None:
         "_[owner/repo#7](https://github.com/owner/repo/issues/7)_ and "
         "_[owner/repo#8](https://github.com/owner/repo/pull/8)_, not my_owner/repo#7",
     )
+
+
+def test_when_a_reply_cites_a_path_with_symbols(scenario: Scenario) -> None:
+    given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+    given.the_session_repo_will_hold(scenario, "@types/a+b/[id].ts")
+    given.claude_will_reply(scenario, "[@types/a+b/[id].ts:3]")
+    when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
+    then.the_bot_streamed(
+        scenario,
+        "[[@types/a+b/[id].ts:3]"
+        "(https://github.com/owner/repo/blob/HEAD/%40types/a%2Bb/%5Bid%5D.ts#L3)]",
+    )

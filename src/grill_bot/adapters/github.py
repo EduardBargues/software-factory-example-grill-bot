@@ -1,6 +1,7 @@
 """GitHub adapter — reads issues via PyGithub. Only GitHub lives here; pure functions."""
 
 import re
+from urllib.parse import quote
 
 from github import Auth, Github
 
@@ -25,7 +26,7 @@ _REFERENCE_RE = re.compile(
     r"https://github\.com/(?P<url_repo>[\w-]+/[\w.-]+)/(?P<kind>issues|pull)/(?P<url_number>\d+)"
     r"(?![A-Za-z0-9/#?])"
     r"|(?<![A-Za-z0-9./-])(?<![A-Za-z0-9]_)(?P<repo>[A-Za-z0-9-]+/[\w.-]+)#(?P<number>\d+)"
-    r"|(?<![\w./-])(?P<path>[\w./-]+):(?P<line>\d+)(?:-\d+)?"
+    r"|(?<![\w./@+-])(?P<path>(?:[\w./@+-]|\[(?:\.\.\.)?\w+\])+):(?P<line>\d+)(?:-\d+)?"
     r"|(?P<other_url>https?://[^\s`)>]+)"
 )
 
@@ -39,7 +40,7 @@ def pr_url(repo: RepoName, number: IssueNumber) -> WebUrl:
 
 
 def code_url(repo: RepoName, path: RepoPath, line: LineNumber) -> WebUrl:
-    return WebUrl(f"https://github.com/{repo}/blob/HEAD/{path}#L{line}")
+    return WebUrl(f"https://github.com/{repo}/blob/HEAD/{quote(path)}#L{line}")
 
 
 def parse_references(text: str) -> list[ReferenceText | Reference]:
