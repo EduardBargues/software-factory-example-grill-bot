@@ -5,7 +5,6 @@
     ".github/workflows/morning-rebase.yml": 6,
     ".github/zizmor.yml": 9,
     ".gitignore": 8,
-    "scripts/dev-setup.sh": 11,
     "scripts/dev_run.py": 1,
     "src/grill_bot/__init__.py": 1,
     "src/grill_bot/__main__.py": 4,
