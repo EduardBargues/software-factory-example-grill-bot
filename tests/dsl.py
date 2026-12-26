@@ -37,7 +37,7 @@ OPENER_TS = "opener.ts.001"
 STREAM_TS = "stream.ts.001"
 USER_ID = "U_HUMAN"
 TEAM_ID = "T_WORKSPACE"
-GRILLING_MODEL = "claude-opus-5-5"
+GRILLING_MODEL = "claude-opus-5-6"
 HUB_URL = CloneUrl("https://github.com/owner/hub.git")
 
 

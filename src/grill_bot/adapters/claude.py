@@ -17,7 +17,7 @@ from typing import IO
 from grill_bot.models.claude import ClaudeSession, GrillingAnswer, OpenedSession, SessionId
 
 _TIMEOUT_SECONDS = 300
-_MODEL = "claude-opus-5-5"
+_MODEL = "claude-opus-5-6"
 # Grilling is read-only: allow reading/searching + sub-agents, nothing that can mutate the repo.
 _READ_ONLY_TOOLS = ["Read", "Grep", "Glob", "WebFetch", "Task"]
 
