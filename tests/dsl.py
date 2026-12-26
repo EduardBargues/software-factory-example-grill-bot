@@ -261,6 +261,7 @@ class _Then:
         command = scenario.claude_popen.call_args.args[0]
         assert "--resume" in command
         assert with_session_id in command
+        assert command[command.index("--model") + 1] == "claude-opus-5-5"
         scenario.claude_proc.stdin.write.assert_called_once_with(with_answer)
         assert "--allowedTools" in command
         assert "Edit" not in command
@@ -331,6 +332,7 @@ class _Then:
         scenario.claude_popen.assert_called_once()
         command = scenario.claude_popen.call_args.args[0]
         assert "--resume" not in command
+        assert command[command.index("--model") + 1] == "claude-opus-5-5"
         assert "--allowedTools" in command
         assert "Edit" not in command
         assert "/grilling" in scenario.claude_proc.stdin.write.call_args.args[0]
