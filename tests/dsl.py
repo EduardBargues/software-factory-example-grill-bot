@@ -37,6 +37,7 @@ OPENER_TS = "opener.ts.001"
 STREAM_TS = "stream.ts.001"
 USER_ID = "U_HUMAN"
 TEAM_ID = "T_WORKSPACE"
+GRILLING_MODEL = "claude-opus-5-5"
 HUB_URL = CloneUrl("https://github.com/owner/hub.git")
 
 
@@ -239,6 +240,10 @@ def _streamed_text(scenario: Scenario) -> str:
     )
 
 
+def _model_of(command: list[str]) -> str:
+    return command[command.index("--model") + 1]
+
+
 class _Then:
     def the_bot_answered(
         self,
@@ -261,7 +266,7 @@ class _Then:
         command = scenario.claude_popen.call_args.args[0]
         assert "--resume" in command
         assert with_session_id in command
-        assert command[command.index("--model") + 1] == "claude-opus-5-5"
+        assert _model_of(command) == GRILLING_MODEL
         scenario.claude_proc.stdin.write.assert_called_once_with(with_answer)
         assert "--allowedTools" in command
         assert "Edit" not in command
@@ -332,7 +337,7 @@ class _Then:
         scenario.claude_popen.assert_called_once()
         command = scenario.claude_popen.call_args.args[0]
         assert "--resume" not in command
-        assert command[command.index("--model") + 1] == "claude-opus-5-5"
+        assert _model_of(command) == GRILLING_MODEL
         assert "--allowedTools" in command
         assert "Edit" not in command
         assert "/grilling" in scenario.claude_proc.stdin.write.call_args.args[0]
