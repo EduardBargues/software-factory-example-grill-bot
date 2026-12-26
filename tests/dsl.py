@@ -1,6 +1,6 @@
 import json
-from dataclasses import dataclass
 from pathlib import Path
+from subprocess import CalledProcessError
 
 from pytest_mock import MockerFixture, MockType
 
@@ -8,7 +8,7 @@ from grill_bot.config import GrillConfig, parse_grill_repos, parse_hub_repo
 from grill_bot.models.claude import ClaudeSession, SessionId
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.git import CloneUrl
-from grill_bot.models.github import IssueRef, Label, RepoName
+from grill_bot.models.github import IssueNumber, IssueRef, Label, RepoName
 from grill_bot.models.slack import (
     ChannelId,
     Mention,
@@ -27,6 +27,7 @@ from grill_bot.use_cases.on_bot_mentioned import (
 )
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
 from grill_bot.use_cases.poll_for_escalations import find_escalations
+from tests.fakes import FakeGit, FakeGitHub, FakeReactions
 
 BOT_USER_ID = "UBOT123"
 CHANNEL = "C_TEST"
@@ -38,41 +39,13 @@ STREAM_TS = "stream.ts.001"
 USER_ID = "U_HUMAN"
 TEAM_ID = "T_WORKSPACE"
 GRILLING_MODEL = "claude-opus-5-6"
+CLAUDE_PATH = "/usr/bin/claude"
 HUB_URL = CloneUrl("https://github.com/owner/hub.git")
 
 
 DEFAULT_HUB_URL = CloneUrl(
     "https://github.com/EduardBargues/software-factory-example-home-repo.git"
 )
-
-
-@dataclass(frozen=True)
-class _FakeLabel:
-    name: str
-
-
-@dataclass(frozen=True)
-class _FakeIssue:
-    number: int
-    labels: list[_FakeLabel]
-
-
-@dataclass(frozen=True)
-class _FakeRepo:
-    issues: list[_FakeIssue]
-
-    def get_issues(self, **_kwargs: object) -> list[_FakeIssue]:
-        return self.issues
-
-
-def _fake_git_clone(cmd: list[str], **_kwargs: object) -> None:
-    into = Path(cmd[-1])
-    if into.name == "hub":
-        skills = into / ".claude" / "skills" / "grilling"
-        skills.mkdir(parents=True)
-        (skills / "SKILL.md").write_text("# grilling")
-    else:
-        into.mkdir(parents=True, exist_ok=True)
 
 
 def _stream_lines(reply: str) -> list[str]:
@@ -105,7 +78,8 @@ class Scenario:
         self.default_repos: list[RepoName] = []
         self.parsed_hub_url: CloneUrl | None = None
         self.parse_error: ValueError | None = None
-        mocker.patch("grill_bot.adapters.claude.shutil.which", return_value="/usr/bin/claude")
+        self.open_error: CalledProcessError | None = None
+        mocker.patch("grill_bot.adapters.claude.shutil.which", return_value=CLAUDE_PATH)
         self.claude_popen: MockType = mocker.patch("grill_bot.adapters.claude.subprocess.Popen")
         self.claude_proc: MockType = self.claude_popen.return_value
         self.claude_proc.stdin = mocker.MagicMock()
@@ -113,15 +87,16 @@ class Scenario:
         self.claude_proc.stdout = _stream_lines("")
         self.claude_proc.wait.return_value = 0
         self.client.chat_startStream.return_value = {"ts": STREAM_TS}
-        self.github: MockType = mocker.patch("grill_bot.adapters.github.Github")
-        self.github.return_value.get_repo.return_value.get_issues.return_value = []
-        self.grilled_issue: MockType = mocker.MagicMock()
-        self.grilled_issue.title = "Test issue"
-        self.grilled_issue.body = "Test body"
-        self.github.return_value.get_repo.return_value.get_issue.return_value = self.grilled_issue
+        self.github = FakeGitHub()
+        github_client = mocker.patch("grill_bot.adapters.github.Github").return_value
+        github_client.get_repo.side_effect = self.github.get_repo
         self.client.chat_postMessage.return_value = {"ts": OPENER_TS}
+        self.reactions = FakeReactions()
+        self.client.reactions_add.side_effect = self.reactions.add
+        self.client.reactions_remove.side_effect = self.reactions.remove
+        self.git = FakeGit(self.github, HUB_URL)
         self.git_run: MockType = mocker.patch("grill_bot.adapters.git.run")
-        self.git_run.side_effect = _fake_git_clone
+        self.git_run.side_effect = self.git.run
 
 
 class _Given:
@@ -148,6 +123,7 @@ class _Given:
     def a_pending_grilling_session(
         self, scenario: Scenario, *, in_thread: str, issue: IssueRef
     ) -> None:
+        scenario.github.add_issue(issue, label=Label.ACTIVE)
         scenario.sessions.append(
             GrillingSession(
                 slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
@@ -177,19 +153,22 @@ class _Given:
         scenario.claude_proc.wait.return_value = 1
 
     def issues_await_grilling(self, scenario: Scenario, *, by_repo: dict[str, list[int]]) -> None:
-        def _get_repo(name: str) -> _FakeRepo:
-            return _FakeRepo(
-                issues=[
-                    _FakeIssue(number=number, labels=[_FakeLabel(Label.GRILL)])
-                    for number in by_repo.get(name, [])
-                ]
-            )
+        for repo, numbers in by_repo.items():
+            scenario.github.add_repo(repo)
+            for number in numbers:
+                ref = IssueRef(repo=RepoName(repo), number=IssueNumber(number))
+                scenario.github.add_issue(ref, label=Label.GRILL)
 
-        scenario.github.return_value.get_repo.side_effect = _get_repo
+    def a_closed_escalation(self, scenario: Scenario, *, issue: IssueRef) -> None:
+        scenario.github.add_issue(issue, label=Label.GRILL, state="closed")
 
-    def an_escalation_to_open(self, scenario: Scenario, *, titled: str, body: str) -> None:
-        scenario.grilled_issue.title = titled
-        scenario.grilled_issue.body = body
+    def an_escalation_to_open(
+        self, scenario: Scenario, *, issue: IssueRef, titled: str, body: str
+    ) -> None:
+        scenario.github.add_issue(issue, label=Label.GRILL, title=titled, body=body)
+
+    def the_issue_repo_will_not_clone(self, scenario: Scenario, *, issue: IssueRef) -> None:
+        scenario.git.uncloneable.add(f"https://github.com/{issue.repo}.git")
 
 
 class _When:
@@ -231,7 +210,10 @@ class _When:
         config = GrillConfig(
             default_channel=ChannelId(default_channel), workdir_base=workdir_base, hub_url=HUB_URL
         )
-        open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
+        try:
+            open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
+        except CalledProcessError as exc:
+            scenario.open_error = exc
 
 
 def _streamed_text(scenario: Scenario) -> str:
@@ -240,8 +222,20 @@ def _streamed_text(scenario: Scenario) -> str:
     )
 
 
-def _model_of(command: list[str]) -> str:
-    return command[command.index("--model") + 1]
+def _value_of(command: list[str], flag: str) -> str:
+    return command[command.index(flag) + 1]
+
+
+def _assert_headless_turn(command: list[str]) -> None:
+    assert command[0] == CLAUDE_PATH
+    assert "-p" in command
+    assert _value_of(command, "--model") == GRILLING_MODEL
+    assert _value_of(command, "--output-format") == "stream-json"
+    assert "--verbose" in command
+
+
+def _clone_command(url: str, into: Path) -> list[str]:
+    return ["git", "clone", "--depth", "1", url, str(into)]
 
 
 class _Then:
@@ -266,7 +260,7 @@ class _Then:
         command = scenario.claude_popen.call_args.args[0]
         assert "--resume" in command
         assert with_session_id in command
-        assert _model_of(command) == GRILLING_MODEL
+        _assert_headless_turn(command)
         scenario.claude_proc.stdin.write.assert_called_once_with(with_answer)
         assert "--allowedTools" in command
         assert "Edit" not in command
@@ -274,9 +268,7 @@ class _Then:
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
-        scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.DONE
-        )
+        assert scenario.reactions.on_message(CHANNEL, MESSAGE_TS) == {Reaction.DONE}
 
     def the_bot_streamed(self, scenario: Scenario, reply: str) -> None:
         assert _streamed_text(scenario) == f"{reply}\n\n"
@@ -290,9 +282,7 @@ class _Then:
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
-        scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.FAILED
-        )
+        assert scenario.reactions.on_message(CHANNEL, MESSAGE_TS) == {Reaction.FAILED}
 
     def the_bot_said_the_mention_was_not_in_an_active_grilling_session(
         self, scenario: Scenario, *, in_thread: str
@@ -337,16 +327,17 @@ class _Then:
         scenario.claude_popen.assert_called_once()
         command = scenario.claude_popen.call_args.args[0]
         assert "--resume" not in command
-        assert _model_of(command) == GRILLING_MODEL
+        _assert_headless_turn(command)
         assert "--allowedTools" in command
         assert "Edit" not in command
-        assert "/grilling" in scenario.claude_proc.stdin.write.call_args.args[0]
+        prompt = scenario.claude_proc.stdin.write.call_args.args[0]
+        assert "/grilling" in prompt
+        assert "Test issue" in prompt
+        assert "Test body" in prompt
         started = scenario.sessions[0]
         assert started.claude_session is not None
         assert started.claude_session.id == with_session_id
-        scenario.client.reactions_add.assert_any_call(
-            channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.DONE
-        )
+        assert scenario.reactions.on_message(CHANNEL, MESSAGE_TS) == {Reaction.DONE}
 
     def the_grilling_session_was_opened(
         self, scenario: Scenario, *, in_channel: str, for_issue: IssueRef
@@ -372,8 +363,18 @@ class _Then:
         assert (opened.workdir / ".claude" / "skills" / "grilling").exists()
         assert not (opened.workdir / "hub").exists()
         assert (opened.workdir / "repo").exists()
-        scenario.grilled_issue.remove_from_labels.assert_called_once_with(Label.GRILL)
-        scenario.grilled_issue.add_to_labels.assert_called_once_with(Label.ACTIVE)
+        assert [call.args[0] for call in scenario.git_run.call_args_list] == [
+            _clone_command(HUB_URL, opened.workdir / "hub"),
+            _clone_command(f"https://github.com/{for_issue.repo}.git", opened.workdir / "repo"),
+        ]
+        assert scenario.github.issue(for_issue).label_names() == [Label.ACTIVE]
+
+    def the_grilling_session_was_not_opened(
+        self, scenario: Scenario, *, for_issue: IssueRef
+    ) -> None:
+        assert scenario.open_error is not None
+        assert scenario.sessions == []
+        assert scenario.github.issue(for_issue).label_names() == [Label.GRILL]
 
 
 given = _Given()
