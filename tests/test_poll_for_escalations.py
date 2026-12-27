@@ -1,6 +1,8 @@
+from pathlib import Path
+
 import pytest
 
-from grill_bot.models.github import IssueNumber, IssueRef, RepoName
+from grill_bot.models.github import IssueNumber, IssueRef, Label, RepoName
 from tests.dsl import DEFAULT_HUB_URL, Scenario, given, then, when
 
 PYTHON_REPO = RepoName("owner/python")
@@ -80,3 +82,58 @@ def test_when_hub_repo_has_bad_format(scenario: Scenario, raw: str) -> None:
     given.no_special_setup(scenario)
     when.hub_repo_env_is_parsed(scenario, raw)
     then.startup_was_rejected_naming(scenario, "GRILL_HUB_REPO")
+
+
+def test_when_a_poll_finds_escalations_in_several_repos(scenario: Scenario, tmp_path: Path) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7], TERRAFORM_REPO: [3]})
+    when.the_bot_polls_for_escalations(
+        scenario, repos=[PYTHON_REPO, TERRAFORM_REPO], workdir_base=tmp_path
+    )
+    then.the_grilling_sessions_opened_were(
+        scenario, for_issues=[_ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)]
+    )
+    then.the_failures_logged_were(scenario)
+
+
+def test_when_an_escalation_cannot_be_opened(scenario: Scenario, tmp_path: Path) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7, 9], TERRAFORM_REPO: [3]})
+    given.the_label_will_not_be_added(scenario, issue=_ref(PYTHON_REPO, 9), label=Label.ACTIVE)
+    when.the_bot_polls_for_escalations(
+        scenario, repos=[PYTHON_REPO, TERRAFORM_REPO], workdir_base=tmp_path
+    )
+    then.the_grilling_sessions_opened_were(
+        scenario, for_issues=[_ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)]
+    )
+    then.the_failures_logged_were(scenario, "Resource not accessible")
+    then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#9")
+
+
+def test_when_github_fails_for_one_repo(scenario: Scenario, tmp_path: Path) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7], TERRAFORM_REPO: [3]})
+    given.github_will_fail_to_list_issues(scenario, repo=PYTHON_REPO)
+    when.the_bot_polls_for_escalations(
+        scenario, repos=[PYTHON_REPO, TERRAFORM_REPO], workdir_base=tmp_path
+    )
+    then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(TERRAFORM_REPO, 3)])
+    then.the_failures_logged_were(scenario, "Server Error")
+    then.the_failures_logged_named(scenario, PYTHON_REPO)
+
+
+def test_when_github_recovers_after_a_failed_poll(scenario: Scenario, tmp_path: Path) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7]})
+    given.github_will_fail_to_list_issues(scenario, repo=PYTHON_REPO)
+    when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
+    given.github_will_list_issues_again(scenario, repo=PYTHON_REPO)
+    when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
+    then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 7)])
+    then.the_failures_logged_were(scenario, "Server Error")
+
+
+def test_when_a_failed_escalation_is_polled_again(scenario: Scenario, tmp_path: Path) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7]})
+    given.the_issue_repo_will_not_clone(scenario, issue=_ref(PYTHON_REPO, 7))
+    when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
+    given.the_issue_repo_will_clone_again(scenario, issue=_ref(PYTHON_REPO, 7))
+    when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
+    then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 7)])
+    then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#7")

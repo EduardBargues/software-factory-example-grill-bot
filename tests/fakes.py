@@ -63,6 +63,7 @@ class FakeIssue:
 @dataclass
 class FakeRepo:
     issues: dict[int, FakeIssue] = field(default_factory=dict)
+    unavailable: bool = False
 
     def get_issue(self, number: int) -> FakeIssue:
         if number not in self.issues:
@@ -70,6 +71,8 @@ class FakeRepo:
         return self.issues[number]
 
     def get_issues(self, state: str = "open") -> list[FakeIssue]:
+        if self.unavailable:
+            raise GithubException(502, {"message": "Server Error"})
         if state not in _ISSUE_STATES:
             raise GithubException(422, {"message": "Validation Failed"})
         newest_first = sorted(self.issues.values(), key=lambda issue: issue.number, reverse=True)
