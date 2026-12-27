@@ -1,7 +1,9 @@
 import errno
 from dataclasses import dataclass, field
+from itertools import count
 from pathlib import Path
-from subprocess import CalledProcessError, CompletedProcess, TimeoutExpired
+from subprocess import TimeoutExpired
+from typing import Self
 
 from github import GithubException, UnknownObjectException
 from requests.exceptions import RetryError
@@ -108,37 +110,55 @@ class FakeGitHub:
         return self.get_repo(ref.repo).get_issue(ref.number)
 
 
+class FakeGitProcess:
+    def __init__(self, git: "FakeGit", cmd: list[str], pid: int) -> None:
+        self.args = cmd
+        self.pid = pid
+        self.returncode = 0
+        self._git = git
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        pass
+
+    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+        self.returncode, error = self._git.transfer(self, timeout)
+        return "", error
+
+
 class FakeGit:
     def __init__(self, github: FakeGitHub, hub_url: CloneUrl) -> None:
         self.github = github
         self.hub_url = hub_url
         self.uncloneable: set[CloneUrl] = set()
         self.clone_seconds: dict[CloneUrl, int] = {}
-        self.helpers_left_running = 0
+        self.still_running: set[int] = set()
+        self._group_leaders: set[int] = set()
+        self._pids = count(1000)
 
-    def run(
-        self,
-        cmd: list[str],
-        *,
-        check: bool = False,
-        timeout: float | None = None,
-        env: dict[str, str] | None = None,
-        **_kwargs: object,
-    ) -> CompletedProcess[str]:
+    def popen(
+        self, cmd: list[str], *, start_new_session: bool = False, **_kwargs: object
+    ) -> FakeGitProcess:
+        process = FakeGitProcess(self, cmd, next(self._pids))
+        self.still_running.add(process.pid)
+        if start_new_session:
+            self._group_leaders.add(process.pid)
+        return process
+
+    def killpg(self, pgid: int, _signal: int) -> None:
+        if pgid not in self._group_leaders:
+            raise ProcessLookupError(errno.ESRCH, "No such process")
+        self.still_running.discard(pgid)
+
+    def transfer(self, process: FakeGitProcess, timeout: float | None) -> tuple[int, str]:
+        cmd = process.args
         if timeout is not None and self.clone_seconds.get(CloneUrl(cmd[-2]), 0) > timeout:
-            self._kill(Path(cmd[-1]), timeout, env or {})
+            (Path(cmd[-1]) / ".git").mkdir(parents=True)
             raise TimeoutExpired(cmd, timeout)
-        code, error = self._execute(cmd)
-        if check and code:
-            raise CalledProcessError(code, cmd, stderr=error)
-        return CompletedProcess(cmd, code, "", error)
-
-    def _kill(self, into: Path, after: float, env: dict[str, str]) -> None:
-        (into / ".git").mkdir(parents=True)
-        limit = int(env.get("GIT_HTTP_LOW_SPEED_LIMIT", "0"))
-        seconds = int(env.get("GIT_HTTP_LOW_SPEED_TIME", "0"))
-        if not (limit > 0 and 0 < seconds <= after):
-            self.helpers_left_running += 1
+        self.still_running.discard(process.pid)
+        return self._execute(cmd)
 
     def _execute(self, cmd: list[str]) -> tuple[int, str]:
         match cmd:

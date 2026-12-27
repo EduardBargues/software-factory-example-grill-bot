@@ -55,7 +55,7 @@ def test_when_cloning_the_issue_repo_takes_too_long(scenario: Scenario, tmp_path
     )
     then.the_grilling_session_was_not_opened(scenario, for_issue=ISSUE)
     then.opening_failed_with(scenario, "timed out after 120 seconds")
-    then.no_git_helper_was_left_running(scenario)
+    then.nothing_is_still_cloning(scenario)
 
 
 def test_when_each_clone_takes_just_under_the_limit(scenario: Scenario, tmp_path: Path) -> None:
