@@ -132,3 +132,15 @@ def test_when_a_failed_escalation_is_polled_again(scenario: Scenario, tmp_path: 
     when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
     then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 7)])
     then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#7")
+
+
+def test_when_an_escalation_refused_by_slack_is_polled_again(
+    scenario: Scenario, tmp_path: Path
+) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7]})
+    given.slack_will_refuse_the_opener(scenario)
+    when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
+    when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
+    then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 7)])
+    then.the_failures_logged_were(scenario, "channel_not_found")
+    then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#7")
