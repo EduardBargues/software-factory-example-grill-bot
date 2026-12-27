@@ -1,8 +1,12 @@
 import json
+import re
 from pathlib import Path
 from subprocess import CalledProcessError
 
+from github import GithubException
+from pytest import LogCaptureFixture
 from pytest_mock import MockerFixture, MockType
+from slack_sdk.errors import SlackApiError
 
 from grill_bot.config import GrillConfig, parse_grill_repos, parse_hub_repo
 from grill_bot.models.claude import ClaudeSession, SessionId
@@ -27,7 +31,14 @@ from grill_bot.use_cases.on_bot_mentioned import (
 )
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
 from grill_bot.use_cases.poll_for_escalations import find_escalations
-from tests.fakes import FakeGit, FakeGitHub, FakeReactions, repo_url
+from tests.fakes import (
+    FakeFullDisk,
+    FakeGit,
+    FakeGitHub,
+    FakeMessages,
+    FakeReactions,
+    repo_url,
+)
 
 BOT_USER_ID = "UBOT123"
 CHANNEL = "C_TEST"
@@ -94,15 +105,17 @@ def _stream_lines(reply: str) -> list[str]:
 
 
 class Scenario:
-    def __init__(self, mocker: MockerFixture, workdir_base: Path) -> None:
+    def __init__(self, mocker: MockerFixture, workdir_base: Path, logs: LogCaptureFixture) -> None:
+        self.mocker = mocker
         self.workdir_base = workdir_base
+        self.logs = logs
         self.client: MockType = mocker.MagicMock()
         self.sessions: list[GrillingSession] = []
         self.detected: list[IssueRef] = []
         self.default_repos: list[RepoName] = []
         self.parsed_hub_url: CloneUrl | None = None
         self.parse_error: ValueError | None = None
-        self.open_error: CalledProcessError | None = None
+        self.open_error: Exception | None = None
         mocker.patch("grill_bot.adapters.claude.shutil.which", return_value=CLAUDE_PATH)
         self.claude_popen: MockType = mocker.patch("grill_bot.adapters.claude.subprocess.Popen")
         self.claude_proc: MockType = self.claude_popen.return_value
@@ -114,7 +127,8 @@ class Scenario:
         self.github = FakeGitHub()
         github_client = mocker.patch("grill_bot.adapters.github.Github").return_value
         github_client.get_repo.side_effect = self.github.get_repo
-        self.client.chat_postMessage.return_value = {"ts": OPENER_TS}
+        self.messages = FakeMessages(OPENER_TS)
+        self.client.chat_postMessage.side_effect = self.messages.post
         self.reactions = FakeReactions()
         self.client.reactions_add.side_effect = self.reactions.add
         self.client.reactions_remove.side_effect = self.reactions.remove
@@ -209,6 +223,32 @@ class _Given:
     def the_issue_repo_will_not_clone(self, scenario: Scenario, *, issue: IssueRef) -> None:
         scenario.git.uncloneable.add(repo_url(issue.repo))
 
+    def the_hub_will_not_clone(self, scenario: Scenario) -> None:
+        scenario.git.uncloneable.add(HUB_URL)
+
+    def the_label_will_not_be_added(
+        self, scenario: Scenario, *, issue: IssueRef, label: Label
+    ) -> None:
+        scenario.github.issue(issue).refused_additions.add(label)
+
+    def the_label_will_not_be_removed(
+        self, scenario: Scenario, *, issue: IssueRef, label: Label
+    ) -> None:
+        scenario.github.issue(issue).refused_removals.add(label)
+
+    def slack_will_refuse_the_opener(self, scenario: Scenario) -> None:
+        scenario.messages.refuses_next = True
+
+    def the_session_file_will_not_be_written(self, scenario: Scenario) -> None:
+        disk = FakeFullDisk(refusing="session.json")
+        scenario.mocker.patch.object(Path, "write_text", autospec=True, side_effect=disk.write)
+
+    def the_issue_repo_will_clone_again(self, scenario: Scenario, *, issue: IssueRef) -> None:
+        scenario.git.uncloneable.remove(repo_url(issue.repo))
+
+    def the_escalation_will_ask_again(self, scenario: Scenario, *, issue: IssueRef) -> None:
+        scenario.github.issue(issue).add_to_labels(Label.GRILL)
+
 
 class _When:
     def the_bot_is_mentioned(self, scenario: Scenario, *, in_thread: str, with_answer: str) -> None:
@@ -251,7 +291,7 @@ class _When:
         )
         try:
             open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
-        except CalledProcessError as exc:
+        except (CalledProcessError, GithubException, SlackApiError) as exc:
             scenario.open_error = exc
 
 
@@ -281,6 +321,28 @@ def _clone_command(url: CloneUrl, into: Path) -> list[str]:
 
 
 class _Then:
+    def exactly_one_opener_opened_a_session(self, scenario: Scenario) -> None:
+        assert len(scenario.messages.posted) == 1
+        assert len(scenario.sessions) == 1
+
+    def the_first_session_workdir_still_held(
+        self, scenario: Scenario, path: str, *, among_sessions: int
+    ) -> None:
+        assert len(scenario.sessions) == among_sessions
+        workdirs = [session.workdir for session in scenario.sessions]
+        assert len(set(workdirs)) == among_sessions
+        assert (workdirs[0] / path).is_file()
+        assert (workdirs[0] / "session.json").is_file()
+
+    def the_failures_logged_were(self, scenario: Scenario, *reasons: str) -> None:
+        logged = [str(record.exc_info[1]) for record in scenario.logs.records if record.exc_info]
+        assert len(logged) == len(reasons)
+        for reason, error in zip(reasons, logged, strict=True):
+            assert reason in error
+
+    def opening_failed_with(self, scenario: Scenario, reason: str) -> None:
+        assert reason in str(scenario.open_error)
+
     def the_bot_answered(
         self,
         scenario: Scenario,
@@ -378,7 +440,7 @@ class _Then:
         assert scenario.reactions.reactions_for(CHANNEL, MESSAGE_TS) == {Reaction.DONE}
 
     def the_grilling_session_was_opened(
-        self, scenario: Scenario, *, in_channel: str, for_issue: IssueRef
+        self, scenario: Scenario, *, in_channel: str, for_issue: IssueRef, in_workdir_named: str
     ) -> None:
         posts = scenario.client.chat_postMessage.call_args_list
         assert posts[0].kwargs["channel"] == in_channel
@@ -392,6 +454,8 @@ class _Then:
         assert len(scenario.sessions) == 1
         opened = scenario.sessions[0]
         assert opened.issue == for_issue
+        assert opened.workdir.parent == scenario.workdir_base
+        assert re.fullmatch(rf"{re.escape(in_workdir_named)}-\w+", opened.workdir.name)
         assert opened.slack_thread.channel == in_channel
         assert opened.claude_session is None
         meta = json.loads((opened.workdir / "session.json").read_text())
@@ -408,11 +472,17 @@ class _Then:
         assert scenario.github.issue(for_issue).label_names() == [Label.ACTIVE]
 
     def the_grilling_session_was_not_opened(
-        self, scenario: Scenario, *, for_issue: IssueRef
+        self,
+        scenario: Scenario,
+        *,
+        for_issue: IssueRef,
+        labelled: tuple[Label, ...] = (Label.GRILL,),
     ) -> None:
         assert scenario.open_error is not None
         assert scenario.sessions == []
-        assert scenario.github.issue(for_issue).label_names() == [Label.GRILL]
+        assert scenario.messages.posted == []
+        assert list(scenario.workdir_base.iterdir()) == []
+        assert scenario.github.issue(for_issue).label_names() == list(labelled)
 
 
 given = _Given()
