@@ -318,7 +318,7 @@ def _clone_command(url: CloneUrl, into: Path) -> list[str]:
 
 
 class _Then:
-    def exactly_one_opener_was_posted(self, scenario: Scenario) -> None:
+    def exactly_one_opener_opened_a_session(self, scenario: Scenario) -> None:
         assert len(scenario.messages.posted) == 1
         assert len(scenario.sessions) == 1
 

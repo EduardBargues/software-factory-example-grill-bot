@@ -144,7 +144,7 @@ def test_when_an_escalation_is_opened_again_after_a_failure(
         scenario, issue=ISSUE, default_channel=CHANNEL, workdir_base=tmp_path
     )
     when.the_bot_is_mentioned(scenario, in_thread=OPENER_TS, with_answer="let's start")
-    then.exactly_one_opener_was_posted(scenario)
+    then.exactly_one_opener_opened_a_session(scenario)
     then.the_grilling_started(
         scenario,
         "What problem does this solve?",
