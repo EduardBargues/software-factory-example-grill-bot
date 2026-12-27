@@ -52,7 +52,7 @@ def _prepare_workdir(workdir: Path, hub_url: CloneUrl, issue: IssueRef) -> None:
     git.clone(CloneUrl(f"https://github.com/{issue.repo}.git"), workdir / REPO_CLONE_DIR)
 
 
-def _post_opener(
+def _post_opener_or_restore_label(
     client: WebClient, github_token: str, issue: IssueRef, channel: ChannelId, opener: str
 ) -> ThreadTs:
     try:
@@ -89,7 +89,7 @@ def open_grilling_session(
         github.swap_label(
             github_token, issue.repo, issue.number, remove=Label.GRILL, add=Label.ACTIVE
         )
-        thread_ts = _post_opener(client, github_token, issue, channel, opener)
+        thread_ts = _post_opener_or_restore_label(client, github_token, issue, channel, opener)
     except Exception:
         file_system.remove(workdir)
         raise
