@@ -149,11 +149,11 @@ class FakeMessages:
     def __init__(self, first_ts: str) -> None:
         self.first_ts = first_ts
         self.posted: list[str] = []
-        self.refusals = 0
+        self.refuses_next = False
 
     def post(self, *, channel: str, text: str, thread_ts: str | None = None) -> dict[str, str]:
-        if self.refusals:
-            self.refusals -= 1
+        if self.refuses_next:
+            self.refuses_next = False
             raise _slack_error("channel_not_found")
         ts = f"{self.first_ts}.{len(self.posted)}" if self.posted else self.first_ts
         self.posted.append(text)

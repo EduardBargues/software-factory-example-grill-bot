@@ -234,7 +234,7 @@ class _Given:
         scenario.github.issue(issue).refused_removals.add(label)
 
     def slack_will_refuse_the_opener(self, scenario: Scenario) -> None:
-        scenario.messages.refusals = 1
+        scenario.messages.refuses_next = True
 
     def the_session_file_will_not_be_written(self, scenario: Scenario) -> None:
         disk = FakeFullDisk(refusing="session.json")
