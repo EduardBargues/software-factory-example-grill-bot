@@ -11,6 +11,10 @@ from grill_bot.models.github import IssueRef
 _ISSUE_STATES = ("open", "closed", "all")
 
 
+def repo_url(repo: str) -> CloneUrl:
+    return CloneUrl(f"https://github.com/{repo}.git")
+
+
 def _not_found() -> UnknownObjectException:
     return UnknownObjectException(404, {"message": "Not Found"})
 
@@ -93,7 +97,7 @@ class FakeGit:
     def __init__(self, github: FakeGitHub, hub_url: CloneUrl) -> None:
         self.github = github
         self.hub_url = hub_url
-        self.uncloneable: set[str] = set()
+        self.uncloneable: set[CloneUrl] = set()
 
     def run(
         self, cmd: list[str], *, check: bool = False, **_kwargs: object
@@ -116,7 +120,7 @@ class FakeGit:
         raise FileNotFoundError(cmd[0])
 
     def _clone(self, url: str, into: Path) -> tuple[int, str]:
-        hosted = {f"https://github.com/{name}.git" for name in self.github.repos}
+        hosted = {repo_url(name) for name in self.github.repos}
         if url not in hosted | {self.hub_url} or url in self.uncloneable:
             return 128, f"fatal: repository '{url}' not found"
         if into.exists() and any(into.iterdir()):

@@ -27,7 +27,7 @@ from grill_bot.use_cases.on_bot_mentioned import (
 )
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
 from grill_bot.use_cases.poll_for_escalations import find_escalations
-from tests.fakes import FakeGit, FakeGitHub, FakeReactions
+from tests.fakes import FakeGit, FakeGitHub, FakeReactions, repo_url
 
 BOT_USER_ID = "UBOT123"
 CHANNEL = "C_TEST"
@@ -168,7 +168,7 @@ class _Given:
         scenario.github.add_issue(issue, label=Label.GRILL, title=titled, body=body)
 
     def the_issue_repo_will_not_clone(self, scenario: Scenario, *, issue: IssueRef) -> None:
-        scenario.git.uncloneable.add(f"https://github.com/{issue.repo}.git")
+        scenario.git.uncloneable.add(repo_url(issue.repo))
 
 
 class _When:
@@ -236,7 +236,7 @@ def _assert_headless_turn(command: list[str]) -> None:
     assert "Edit" not in command
 
 
-def _clone_command(url: str, into: Path) -> list[str]:
+def _clone_command(url: CloneUrl, into: Path) -> list[str]:
     return ["git", "clone", "--depth", "1", url, str(into)]
 
 
@@ -363,7 +363,7 @@ class _Then:
         assert (opened.workdir / "repo").exists()
         assert [call.args[0] for call in scenario.git_run.call_args_list] == [
             _clone_command(HUB_URL, opened.workdir / "hub"),
-            _clone_command(f"https://github.com/{for_issue.repo}.git", opened.workdir / "repo"),
+            _clone_command(repo_url(for_issue.repo), opened.workdir / "repo"),
         ]
         assert scenario.github.issue(for_issue).label_names() == [Label.ACTIVE]
 
