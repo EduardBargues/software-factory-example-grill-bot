@@ -18,7 +18,8 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       !contains(github.event.pull_request.labels.*.name, 'sf:local')
     permissions:
-      contents: read
+      actions: read
+      contents: write
       id-token: write
     uses: EduardBargues/software-factory-example-home-repo/.github/workflows/agent-retro.yml@v0
     with:
