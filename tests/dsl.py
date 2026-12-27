@@ -67,11 +67,22 @@ def _tool_use(tool_use_id: str) -> dict[str, object]:
     return {"type": "tool_use", "id": tool_use_id, "name": "Agent", "input": {}}
 
 
-def _turn_lines(*assistant_events: str, result: str) -> list[str]:
+def _tool_result_event(tool_use_id: str, text: str) -> str:
+    content = {"type": "tool_result", "tool_use_id": tool_use_id, "content": [_text(text)]}
+    return json.dumps(
+        {
+            "type": "user",
+            "parent_tool_use_id": None,
+            "message": {"role": "user", "content": [content]},
+        }
+    )
+
+
+def _turn_lines(*events: str, result: str) -> list[str]:
     return [
         json.dumps({"type": "system", "subtype": "init", "session_id": SESSION_ID}),
         "",
-        *assistant_events,
+        *events,
         json.dumps(
             {"type": "result", "subtype": "success", "session_id": SESSION_ID, "result": result}
         ),
@@ -79,7 +90,7 @@ def _turn_lines(*assistant_events: str, result: str) -> list[str]:
 
 
 def _stream_lines(reply: str) -> list[str]:
-    return _turn_lines(_assistant_event(_tool_use(SUB_AGENT_CALL_ID), _text(reply)), result=reply)
+    return _turn_lines(_assistant_event(_text(reply)), result=reply)
 
 
 class Scenario:
@@ -156,6 +167,7 @@ class _Given:
             _assistant_event(_text(saying_before)),
             _assistant_event(_tool_use(SUB_AGENT_CALL_ID)),
             _assistant_event(_text(reporting), parent_tool_use_id=SUB_AGENT_CALL_ID),
+            _tool_result_event(SUB_AGENT_CALL_ID, reporting),
             _assistant_event(_text(saying_after)),
             result=saying_after,
         )
