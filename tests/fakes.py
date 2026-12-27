@@ -121,7 +121,8 @@ class FakeGit:
             return 128, f"fatal: repository '{url}' not found"
         if into.exists() and any(into.iterdir()):
             return 128, f"fatal: destination path '{into}' already exists"
-        into.mkdir(parents=True, exist_ok=True)
+        (into / ".git").mkdir(parents=True)
+        (into / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
         if url == self.hub_url:
             skill = into / ".claude" / "skills" / "grilling" / "SKILL.md"
             skill.parent.mkdir(parents=True)
