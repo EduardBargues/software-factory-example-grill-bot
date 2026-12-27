@@ -223,6 +223,7 @@ def _streamed_text(scenario: Scenario) -> str:
 
 
 def _value_of(command: list[str], flag: str) -> str:
+    assert [arg.split("=")[0] for arg in command].count(flag) == 1
     return command[command.index(flag) + 1]
 
 
