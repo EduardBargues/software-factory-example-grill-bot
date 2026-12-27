@@ -1,7 +1,7 @@
 import json
 import re
 from pathlib import Path
-from subprocess import CalledProcessError
+from subprocess import CalledProcessError, TimeoutExpired
 
 from github import GithubException
 from pytest import LogCaptureFixture
@@ -132,8 +132,9 @@ class Scenario:
         self.client.reactions_add.side_effect = self.reactions.add
         self.client.reactions_remove.side_effect = self.reactions.remove
         self.git = FakeGit(self.github, HUB_URL)
-        self.git_run: MockType = mocker.patch("grill_bot.adapters.git.run")
-        self.git_run.side_effect = self.git.run
+        self.git_popen: MockType = mocker.patch("grill_bot.adapters.git.Popen")
+        self.git_popen.side_effect = self.git.popen
+        mocker.patch("grill_bot.adapters.git.killpg", self.git.killpg)
 
 
 class _Given:
@@ -225,6 +226,14 @@ class _Given:
     def the_hub_will_not_clone(self, scenario: Scenario) -> None:
         scenario.git.uncloneable.add(HUB_URL)
 
+    def the_hub_will_take_to_clone(self, scenario: Scenario, *, seconds: int) -> None:
+        scenario.git.clone_seconds[HUB_URL] = seconds
+
+    def the_issue_repo_will_take_to_clone(
+        self, scenario: Scenario, *, issue: IssueRef, seconds: int
+    ) -> None:
+        scenario.git.clone_seconds[repo_url(issue.repo)] = seconds
+
     def the_label_will_not_be_added(
         self, scenario: Scenario, *, issue: IssueRef, label: Label
     ) -> None:
@@ -303,7 +312,7 @@ class _When:
         config = _grill_config(default_channel, workdir_base)
         try:
             open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
-        except (CalledProcessError, GithubException, SlackApiError) as exc:
+        except (CalledProcessError, TimeoutExpired, GithubException, SlackApiError) as exc:
             scenario.open_error = exc
 
 
@@ -371,6 +380,9 @@ class _Then:
         assert len(logged) == len(names)
         for name, message in zip(names, logged, strict=True):
             assert name in message.split()
+
+    def nothing_is_still_cloning(self, scenario: Scenario) -> None:
+        assert not scenario.git.still_running
 
     def opening_failed_with(self, scenario: Scenario, reason: str) -> None:
         assert reason in str(scenario.open_error)
@@ -492,7 +504,7 @@ class _Then:
         assert (opened.workdir / ".claude" / "skills" / "grilling").exists()
         assert not (opened.workdir / "hub").exists()
         assert (opened.workdir / "repo").exists()
-        assert [call.args[0] for call in scenario.git_run.call_args_list] == [
+        assert [call.args[0] for call in scenario.git_popen.call_args_list] == [
             _clone_command(HUB_URL, opened.workdir / "hub"),
             _clone_command(repo_url(for_issue.repo), opened.workdir / "repo"),
         ]
