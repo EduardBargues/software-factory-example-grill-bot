@@ -6,10 +6,10 @@ the Events-API envelope immediately and runs this listener on its background thr
 blocks other events — Slack does not retry. (De-duping retried deliveries is #18.)
 
 Alongside Socket Mode, a background daemon thread polls the child repos every
-`POLL_INTERVAL_SECONDS` for escalations (via `find_escalations`) and opens a grilling session for
-each (via `open_grilling_session`). The poll thread and the @mention listener both touch `sessions`
-now that the opener writes it, so a per-thread lock is still owed (#18). In a container there is no
-`.env`, so `load_dotenv` is a no-op and injected env vars win.
+`POLL_INTERVAL_SECONDS` for escalations (via `poll_for_escalations`) and opens a grilling session
+for each (via `open_grilling_session`). The poll thread and the @mention listener both touch
+`sessions` now that the opener writes it, so a per-thread lock is still owed (#18). In a container
+there is no `.env`, so `load_dotenv` is a no-op and injected env vars win.
 """
 
 import logging
