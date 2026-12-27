@@ -5,7 +5,7 @@ from tests.dsl import DEFAULT_HUB_URL, Scenario, given, then, when
 
 PYTHON_REPO = RepoName("owner/python")
 TERRAFORM_REPO = RepoName("owner/terraform")
-MALFORMED_REPOS = ["not-a-repo", "/repo", "owner/", "owner/repo/extra"]
+MALFORMED_REPOS = ["not-a-repo", "/repo", "owner/", "owner/repo/extra", "owner/repo/"]
 
 
 def _ref(repo: str, number: int) -> IssueRef:
@@ -49,7 +49,7 @@ def test_when_grill_repos_is_not_set(scenario: Scenario) -> None:
     )
 
 
-@pytest.mark.parametrize("raw", MALFORMED_REPOS)
+@pytest.mark.parametrize("raw", [*MALFORMED_REPOS, f"{PYTHON_REPO},not-a-repo"])
 def test_when_grill_repos_has_bad_format(scenario: Scenario, raw: str) -> None:
     given.no_special_setup(scenario)
     when.grill_repos_env_is_parsed(scenario, raw)
