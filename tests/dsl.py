@@ -245,10 +245,10 @@ class _Given:
     def the_issue_repo_will_clone_again(self, scenario: Scenario, *, issue: IssueRef) -> None:
         scenario.git.uncloneable.remove(repo_url(issue.repo))
 
-    def github_will_fail_to_list_issues(self, scenario: Scenario, *, repo: str) -> None:
+    def github_will_fail_to_list_issues(self, scenario: Scenario, *, repo: RepoName) -> None:
         scenario.github.repos[repo].unavailable = True
 
-    def github_will_list_issues_again(self, scenario: Scenario, *, repo: str) -> None:
+    def github_will_list_issues_again(self, scenario: Scenario, *, repo: RepoName) -> None:
         scenario.github.repos[repo].unavailable = False
 
     def the_escalation_will_ask_again(self, scenario: Scenario, *, issue: IssueRef) -> None:
