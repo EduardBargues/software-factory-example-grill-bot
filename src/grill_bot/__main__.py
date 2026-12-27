@@ -6,10 +6,10 @@ the Events-API envelope immediately and runs this listener on its background thr
 blocks other events — Slack does not retry. (De-duping retried deliveries is #18.)
 
 Alongside Socket Mode, a background daemon thread polls the child repos every
-`POLL_INTERVAL_SECONDS` for escalations (via `find_escalations`) and opens a grilling session for
-each (via `open_grilling_session`). The poll thread and the @mention listener both touch `sessions`
-now that the opener writes it, so a per-thread lock is still owed (#18). In a container there is no
-`.env`, so `load_dotenv` is a no-op and injected env vars win.
+`POLL_INTERVAL_SECONDS` for escalations (via `poll_for_escalations`) and opens a grilling session
+for each (via `open_grilling_session`). The poll thread and the @mention listener both touch
+`sessions` now that the opener writes it, so a per-thread lock is still owed (#18). In a container
+there is no `.env`, so `load_dotenv` is a no-op and injected env vars win.
 """
 
 import logging
@@ -30,7 +30,7 @@ from grill_bot.models.github import RepoName
 from grill_bot.models.slack import ChannelId, Mention, MessageTs, TeamId, ThreadTs, UserId
 from grill_bot.use_cases.on_bot_mentioned import on_bot_mentioned
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
-from grill_bot.use_cases.poll_for_escalations import find_escalations
+from grill_bot.use_cases.poll_for_escalations import poll_for_escalations
 
 logger = logging.getLogger(__name__)
 
@@ -47,9 +47,11 @@ def _poll_for_escalations(
     """The poll loop (I/O wiring): every POLL_INTERVAL_SECONDS, detect escalations and open a
     grilling session for each. Runs on a daemon thread alongside Socket Mode."""
     while True:
-        for issue in find_escalations(github_token, repos):
-            logger.info("opening grilling session for %s#%s", issue.repo, issue.number)
-            open_grilling_session(client, github_token, sessions, issue, config)
+        poll_for_escalations(
+            github_token,
+            repos,
+            lambda issue: open_grilling_session(client, github_token, sessions, issue, config),
+        )
         time.sleep(POLL_INTERVAL_SECONDS)
 
 

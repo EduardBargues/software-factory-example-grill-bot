@@ -30,7 +30,7 @@ from grill_bot.use_cases.on_bot_mentioned import (
     on_bot_mentioned,
 )
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
-from grill_bot.use_cases.poll_for_escalations import find_escalations
+from grill_bot.use_cases.poll_for_escalations import poll_for_escalations
 from tests.fakes import (
     FakeFullDisk,
     FakeGit,
@@ -111,7 +111,6 @@ class Scenario:
         self.logs = logs
         self.client: MockType = mocker.MagicMock()
         self.sessions: list[GrillingSession] = []
-        self.detected: list[IssueRef] = []
         self.default_repos: list[RepoName] = []
         self.parsed_hub_url: CloneUrl | None = None
         self.parse_error: ValueError | None = None
@@ -246,6 +245,12 @@ class _Given:
     def the_issue_repo_will_clone_again(self, scenario: Scenario, *, issue: IssueRef) -> None:
         scenario.git.uncloneable.remove(repo_url(issue.repo))
 
+    def github_will_fail_to_list_issues(self, scenario: Scenario, *, repo: RepoName) -> None:
+        scenario.github.repos[repo].unavailable = True
+
+    def github_will_list_issues_again(self, scenario: Scenario, *, repo: RepoName) -> None:
+        scenario.github.repos[repo].unavailable = False
+
     def the_escalation_will_ask_again(self, scenario: Scenario, *, issue: IssueRef) -> None:
         scenario.github.issue(issue).add_to_labels(Label.GRILL)
 
@@ -263,8 +268,17 @@ class _When:
         )
         on_bot_mentioned(scenario.client, GITHUB_TOKEN, scenario.sessions, mention)
 
-    def the_repos_are_polled(self, scenario: Scenario, *, repos: list[RepoName]) -> None:
-        scenario.detected = find_escalations(GITHUB_TOKEN, repos)
+    def the_bot_polls_for_escalations(
+        self, scenario: Scenario, *, repos: list[RepoName], workdir_base: Path
+    ) -> None:
+        config = _grill_config(CHANNEL, workdir_base)
+        poll_for_escalations(
+            GITHUB_TOKEN,
+            repos,
+            lambda issue: open_grilling_session(
+                scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config
+            ),
+        )
 
     def the_default_repos_are_read(self, scenario: Scenario) -> None:
         scenario.default_repos = parse_grill_repos(None)
@@ -286,13 +300,17 @@ class _When:
     def the_escalation_is_opened(
         self, scenario: Scenario, *, issue: IssueRef, default_channel: str, workdir_base: Path
     ) -> None:
-        config = GrillConfig(
-            default_channel=ChannelId(default_channel), workdir_base=workdir_base, hub_url=HUB_URL
-        )
+        config = _grill_config(default_channel, workdir_base)
         try:
             open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
         except (CalledProcessError, GithubException, SlackApiError) as exc:
             scenario.open_error = exc
+
+
+def _grill_config(default_channel: str, workdir_base: Path) -> GrillConfig:
+    return GrillConfig(
+        default_channel=ChannelId(default_channel), workdir_base=workdir_base, hub_url=HUB_URL
+    )
 
 
 def _streamed_text(scenario: Scenario) -> str:
@@ -339,6 +357,20 @@ class _Then:
         assert len(logged) == len(reasons)
         for reason, error in zip(reasons, logged, strict=True):
             assert reason in error
+
+    def the_grilling_sessions_opened_were(
+        self, scenario: Scenario, *, for_issues: list[IssueRef]
+    ) -> None:
+        assert [session.issue for session in scenario.sessions] == for_issues
+        assert len(scenario.messages.posted) == len(for_issues)
+        for issue in for_issues:
+            assert scenario.github.issue(issue).label_names() == [Label.ACTIVE]
+
+    def the_failures_logged_named(self, scenario: Scenario, *names: str) -> None:
+        logged = [record.getMessage() for record in scenario.logs.records if record.exc_info]
+        assert len(logged) == len(names)
+        for name, message in zip(names, logged, strict=True):
+            assert name in message.split()
 
     def opening_failed_with(self, scenario: Scenario, reason: str) -> None:
         assert reason in str(scenario.open_error)
@@ -399,11 +431,6 @@ class _Then:
             channel=CHANNEL, text=NUDGE_MESSAGE, thread_ts=in_thread
         )
         scenario.claude_popen.assert_not_called()
-
-    def the_escalations_detected_were(
-        self, scenario: Scenario, *, expected: list[IssueRef]
-    ) -> None:
-        assert scenario.detected == expected
 
     def the_default_polled_repos_are(self, scenario: Scenario, *, repos: list[RepoName]) -> None:
         assert scenario.default_repos == repos

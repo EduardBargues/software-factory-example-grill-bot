@@ -4,6 +4,7 @@ from pathlib import Path
 from subprocess import CalledProcessError, CompletedProcess
 
 from github import GithubException, UnknownObjectException
+from requests.exceptions import RetryError
 from slack_sdk.errors import SlackApiError
 
 from grill_bot.models.git import CloneUrl
@@ -63,6 +64,7 @@ class FakeIssue:
 @dataclass
 class FakeRepo:
     issues: dict[int, FakeIssue] = field(default_factory=dict)
+    unavailable: bool = False
 
     def get_issue(self, number: int) -> FakeIssue:
         if number not in self.issues:
@@ -70,6 +72,8 @@ class FakeRepo:
         return self.issues[number]
 
     def get_issues(self, state: str = "open") -> list[FakeIssue]:
+        if self.unavailable:
+            raise RetryError("Max retries exceeded: too many 502 error responses")
         if state not in _ISSUE_STATES:
             raise GithubException(422, {"message": "Validation Failed"})
         newest_first = sorted(self.issues.values(), key=lambda issue: issue.number, reverse=True)
