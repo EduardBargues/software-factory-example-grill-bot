@@ -40,6 +40,7 @@ USER_ID = "U_HUMAN"
 TEAM_ID = "T_WORKSPACE"
 GRILLING_MODEL = "claude-opus-5-6"
 CLAUDE_PATH = "/usr/bin/claude"
+SUB_AGENT_CALL_ID = "toolu_sub_agent"
 HUB_URL = CloneUrl("https://github.com/owner/hub.git")
 
 
@@ -48,25 +49,48 @@ DEFAULT_HUB_URL = CloneUrl(
 )
 
 
-def _stream_lines(reply: str) -> list[str]:
+def _assistant_event(*content: dict[str, object], parent_tool_use_id: str | None = None) -> str:
+    return json.dumps(
+        {
+            "type": "assistant",
+            "parent_tool_use_id": parent_tool_use_id,
+            "message": {"content": list(content)},
+        }
+    )
+
+
+def _text(text: str) -> dict[str, object]:
+    return {"type": "text", "text": text}
+
+
+def _tool_use(tool_use_id: str) -> dict[str, object]:
+    return {"type": "tool_use", "id": tool_use_id, "name": "Agent", "input": {}}
+
+
+def _tool_result_event(tool_use_id: str, text: str) -> str:
+    content = {"type": "tool_result", "tool_use_id": tool_use_id, "content": [_text(text)]}
+    return json.dumps(
+        {
+            "type": "user",
+            "parent_tool_use_id": None,
+            "message": {"role": "user", "content": [content]},
+        }
+    )
+
+
+def _turn_lines(*events: str, result: str) -> list[str]:
     return [
         json.dumps({"type": "system", "subtype": "init", "session_id": SESSION_ID}),
         "",
+        *events,
         json.dumps(
-            {
-                "type": "assistant",
-                "message": {
-                    "content": [
-                        {"type": "tool_use", "name": "Task", "input": {}},
-                        {"type": "text", "text": reply},
-                    ]
-                },
-            }
-        ),
-        json.dumps(
-            {"type": "result", "subtype": "success", "session_id": SESSION_ID, "result": reply}
+            {"type": "result", "subtype": "success", "session_id": SESSION_ID, "result": result}
         ),
     ]
+
+
+def _stream_lines(reply: str) -> list[str]:
+    return _turn_lines(_assistant_event(_text(reply)), result=reply)
 
 
 class Scenario:
@@ -135,6 +159,18 @@ class _Given:
 
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
         scenario.claude_proc.stdout = _stream_lines(reply)
+
+    def claude_will_use_a_sub_agent(
+        self, scenario: Scenario, *, saying_before: str, reporting: str, saying_after: str
+    ) -> None:
+        scenario.claude_proc.stdout = _turn_lines(
+            _assistant_event(_text(saying_before)),
+            _assistant_event(_tool_use(SUB_AGENT_CALL_ID)),
+            _assistant_event(_text(reporting), parent_tool_use_id=SUB_AGENT_CALL_ID),
+            _tool_result_event(SUB_AGENT_CALL_ID, reporting),
+            _assistant_event(_text(saying_after)),
+            result=saying_after,
+        )
 
     def the_session_repo_will_hold(self, scenario: Scenario, path: str) -> None:
         self.the_session_workdir_will_hold(scenario, f"repo/{path}")

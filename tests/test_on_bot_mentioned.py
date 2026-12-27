@@ -55,3 +55,15 @@ def test_when_mentioned_with_no_answer(scenario: Scenario) -> None:
     given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
     when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="")
     then.the_bot_nudged_the_empty_mention(scenario, in_thread=THREAD_TS)
+
+
+def test_when_a_turn_uses_a_sub_agent(scenario: Scenario) -> None:
+    given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+    given.claude_will_use_a_sub_agent(
+        scenario,
+        saying_before="Let me check the code.",
+        reporting="Internal report: 14 files read.",
+        saying_after="What problem does this solve?",
+    )
+    when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
+    then.the_bot_streamed(scenario, "Let me check the code.\n\nWhat problem does this solve?")
