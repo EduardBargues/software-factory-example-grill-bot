@@ -30,6 +30,8 @@ mkdir -p "$CACHE"
 if [ ! -d "$CACHE/.git" ]; then
   git -C "$CACHE" init -q
   git -C "$CACHE" remote add origin "$HUB_REPO"
+else
+  git -C "$CACHE" remote set-url origin "$HUB_REPO"
 fi
 echo "[seed] pulling engine ${HUB_REPO}@${HUB_REF} -> ${CACHE}" >&2
 git -C "$CACHE" fetch -q --depth 1 origin "$HUB_REF" \
@@ -37,7 +39,7 @@ git -C "$CACHE" fetch -q --depth 1 origin "$HUB_REF" \
 git -C "$CACHE" checkout -q -f FETCH_HEAD
 
 ENTRY="$CACHE/sandcastle/onboard.ts"
-[ -f "$ENTRY" ] || { echo "error: hub @${HUB_REF} has no sandcastle/onboard.ts — is the engine released at this ref? (if you just merged it, move v0.)" >&2; exit 1; }
+[ -f "$ENTRY" ] || { echo "error: hub @${HUB_REF} has no sandcastle/onboard.ts — is the engine released at this ref? (if you just merged it, v0 moves once the brakes pass on the hub's main.)" >&2; exit 1; }
 
 exec env \
   SANDCASTLE_TARGET_REPO="$(cd "$HERE/.." && pwd)" \
