@@ -45,6 +45,8 @@ def test_when_the_issue_repo_cannot_be_cloned(scenario: Scenario, tmp_path: Path
         scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
     )
     then.the_grilling_session_was_not_opened(scenario, for_issue=ISSUE)
+    then.opening_failed_with(scenario, "https://github.com/")
+    then.opening_failed_with(scenario, "returned non-zero exit status 128")
 
 
 def test_when_cloning_the_issue_repo_takes_too_long(scenario: Scenario, tmp_path: Path) -> None:
