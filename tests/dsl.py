@@ -271,9 +271,7 @@ class _When:
     def the_bot_polls_for_escalations(
         self, scenario: Scenario, *, repos: list[RepoName], workdir_base: Path
     ) -> None:
-        config = GrillConfig(
-            default_channel=ChannelId(CHANNEL), workdir_base=workdir_base, hub_url=HUB_URL
-        )
+        config = _grill_config(CHANNEL, workdir_base)
         poll_for_escalations(
             GITHUB_TOKEN,
             repos,
@@ -302,13 +300,17 @@ class _When:
     def the_escalation_is_opened(
         self, scenario: Scenario, *, issue: IssueRef, default_channel: str, workdir_base: Path
     ) -> None:
-        config = GrillConfig(
-            default_channel=ChannelId(default_channel), workdir_base=workdir_base, hub_url=HUB_URL
-        )
+        config = _grill_config(default_channel, workdir_base)
         try:
             open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
         except (CalledProcessError, GithubException, SlackApiError) as exc:
             scenario.open_error = exc
+
+
+def _grill_config(default_channel: str, workdir_base: Path) -> GrillConfig:
+    return GrillConfig(
+        default_channel=ChannelId(default_channel), workdir_base=workdir_base, hub_url=HUB_URL
+    )
 
 
 def _streamed_text(scenario: Scenario) -> str:
