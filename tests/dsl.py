@@ -1,7 +1,7 @@
 import json
 import re
 from pathlib import Path
-from subprocess import CalledProcessError
+from subprocess import CalledProcessError, TimeoutExpired
 
 from github import GithubException
 from pytest import LogCaptureFixture
@@ -225,6 +225,14 @@ class _Given:
     def the_hub_will_not_clone(self, scenario: Scenario) -> None:
         scenario.git.uncloneable.add(HUB_URL)
 
+    def the_hub_will_take_to_clone(self, scenario: Scenario, *, seconds: int) -> None:
+        scenario.git.clone_seconds[HUB_URL] = seconds
+
+    def the_issue_repo_will_take_to_clone(
+        self, scenario: Scenario, *, issue: IssueRef, seconds: int
+    ) -> None:
+        scenario.git.clone_seconds[repo_url(issue.repo)] = seconds
+
     def the_label_will_not_be_added(
         self, scenario: Scenario, *, issue: IssueRef, label: Label
     ) -> None:
@@ -303,7 +311,7 @@ class _When:
         config = _grill_config(default_channel, workdir_base)
         try:
             open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
-        except (CalledProcessError, GithubException, SlackApiError) as exc:
+        except (CalledProcessError, TimeoutExpired, GithubException, SlackApiError) as exc:
             scenario.open_error = exc
 
 
@@ -371,6 +379,9 @@ class _Then:
         assert len(logged) == len(names)
         for name, message in zip(names, logged, strict=True):
             assert name in message.split()
+
+    def no_git_helper_was_left_running(self, scenario: Scenario) -> None:
+        assert scenario.git.helpers_left_running == 0
 
     def opening_failed_with(self, scenario: Scenario, reason: str) -> None:
         assert reason in str(scenario.open_error)

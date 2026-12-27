@@ -103,6 +103,17 @@ def test_when_an_escalation_cannot_be_opened(scenario: Scenario, tmp_path: Path)
     then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#9")
 
 
+def test_when_a_clone_takes_too_long(scenario: Scenario, tmp_path: Path) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7], TERRAFORM_REPO: [3]})
+    given.the_issue_repo_will_take_to_clone(scenario, issue=_ref(PYTHON_REPO, 7), seconds=3600)
+    when.the_bot_polls_for_escalations(
+        scenario, repos=[PYTHON_REPO, TERRAFORM_REPO], workdir_base=tmp_path
+    )
+    then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(TERRAFORM_REPO, 3)])
+    then.the_failures_logged_were(scenario, "timed out after 120 seconds")
+    then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#7")
+
+
 def test_when_github_fails_for_one_repo(scenario: Scenario, tmp_path: Path) -> None:
     given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7], TERRAFORM_REPO: [3]})
     given.github_will_fail_to_list_issues(scenario, repo=PYTHON_REPO)

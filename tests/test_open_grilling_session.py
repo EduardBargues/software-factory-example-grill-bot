@@ -47,6 +47,27 @@ def test_when_the_issue_repo_cannot_be_cloned(scenario: Scenario, tmp_path: Path
     then.the_grilling_session_was_not_opened(scenario, for_issue=ISSUE)
 
 
+def test_when_cloning_the_issue_repo_takes_too_long(scenario: Scenario, tmp_path: Path) -> None:
+    given.an_escalation_to_open(scenario, issue=ISSUE, titled="Sharpen the spec", body="Please.")
+    given.the_issue_repo_will_take_to_clone(scenario, issue=ISSUE, seconds=121)
+    when.the_escalation_is_opened(
+        scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
+    )
+    then.the_grilling_session_was_not_opened(scenario, for_issue=ISSUE)
+    then.opening_failed_with(scenario, "timed out after 120 seconds")
+    then.no_git_helper_was_left_running(scenario)
+
+
+def test_when_each_clone_takes_just_under_the_limit(scenario: Scenario, tmp_path: Path) -> None:
+    given.an_escalation_to_open(scenario, issue=ISSUE, titled="Sharpen the spec", body="Please.")
+    given.the_hub_will_take_to_clone(scenario, seconds=119)
+    given.the_issue_repo_will_take_to_clone(scenario, issue=ISSUE, seconds=119)
+    when.the_escalation_is_opened(
+        scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
+    )
+    then.exactly_one_opener_opened_a_session(scenario)
+
+
 def test_when_the_hub_cannot_be_cloned(scenario: Scenario, tmp_path: Path) -> None:
     given.an_escalation_to_open(scenario, issue=ISSUE, titled="Sharpen the spec", body="Please.")
     given.the_hub_will_not_clone(scenario)

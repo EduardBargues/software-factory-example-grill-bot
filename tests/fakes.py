@@ -1,7 +1,7 @@
 import errno
 from dataclasses import dataclass, field
 from pathlib import Path
-from subprocess import CalledProcessError, CompletedProcess
+from subprocess import CalledProcessError, CompletedProcess, TimeoutExpired
 
 from github import GithubException, UnknownObjectException
 from requests.exceptions import RetryError
@@ -113,14 +113,32 @@ class FakeGit:
         self.github = github
         self.hub_url = hub_url
         self.uncloneable: set[CloneUrl] = set()
+        self.clone_seconds: dict[str, int] = {}
+        self.helpers_left_running = 0
 
     def run(
-        self, cmd: list[str], *, check: bool = False, **_kwargs: object
+        self,
+        cmd: list[str],
+        *,
+        check: bool = False,
+        timeout: float | None = None,
+        env: dict[str, str] | None = None,
+        **_kwargs: object,
     ) -> CompletedProcess[str]:
+        if timeout is not None and self.clone_seconds.get(cmd[-2], 0) > timeout:
+            self._kill(Path(cmd[-1]), timeout, env or {})
+            raise TimeoutExpired(cmd, timeout)
         code, error = self._execute(cmd)
         if check and code:
             raise CalledProcessError(code, cmd, stderr=error)
         return CompletedProcess(cmd, code, "", error)
+
+    def _kill(self, into: Path, after: float, env: dict[str, str]) -> None:
+        (into / ".git").mkdir(parents=True)
+        limit = int(env.get("GIT_HTTP_LOW_SPEED_LIMIT", "0"))
+        seconds = int(env.get("GIT_HTTP_LOW_SPEED_TIME", "0"))
+        if not (limit > 0 and 0 < seconds <= after):
+            self.helpers_left_running += 1
 
     def _execute(self, cmd: list[str]) -> tuple[int, str]:
         match cmd:
