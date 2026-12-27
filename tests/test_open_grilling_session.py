@@ -21,7 +21,9 @@ def test_when_an_escalation_names_its_channel(scenario: Scenario, tmp_path: Path
     when.the_escalation_is_opened(
         scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
     )
-    then.the_grilling_session_was_opened(scenario, in_channel="specs", for_issue=ISSUE)
+    then.the_grilling_session_was_opened(
+        scenario, in_channel="specs", for_issue=ISSUE, in_workdir_named="owner__repo-7"
+    )
 
 
 def test_when_an_escalation_omits_the_channel(scenario: Scenario, tmp_path: Path) -> None:
@@ -31,7 +33,9 @@ def test_when_an_escalation_omits_the_channel(scenario: Scenario, tmp_path: Path
     when.the_escalation_is_opened(
         scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
     )
-    then.the_grilling_session_was_opened(scenario, in_channel="C_FALLBACK", for_issue=ISSUE)
+    then.the_grilling_session_was_opened(
+        scenario, in_channel="C_FALLBACK", for_issue=ISSUE, in_workdir_named="owner__repo-7"
+    )
 
 
 def test_when_the_issue_repo_cannot_be_cloned(scenario: Scenario, tmp_path: Path) -> None:

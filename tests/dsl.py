@@ -437,7 +437,7 @@ class _Then:
         assert scenario.reactions.reactions_for(CHANNEL, MESSAGE_TS) == {Reaction.DONE}
 
     def the_grilling_session_was_opened(
-        self, scenario: Scenario, *, in_channel: str, for_issue: IssueRef
+        self, scenario: Scenario, *, in_channel: str, for_issue: IssueRef, in_workdir_named: str
     ) -> None:
         posts = scenario.client.chat_postMessage.call_args_list
         assert posts[0].kwargs["channel"] == in_channel
@@ -452,8 +452,7 @@ class _Then:
         opened = scenario.sessions[0]
         assert opened.issue == for_issue
         assert opened.workdir.parent == scenario.workdir_base
-        prefix = f"{for_issue.repo.replace('/', '__')}-{for_issue.number}-"
-        assert re.fullmatch(rf"{re.escape(prefix)}\w+", opened.workdir.name)
+        assert re.fullmatch(rf"{re.escape(in_workdir_named)}-\w+", opened.workdir.name)
         assert opened.slack_thread.channel == in_channel
         assert opened.claude_session is None
         meta = json.loads((opened.workdir / "session.json").read_text())
