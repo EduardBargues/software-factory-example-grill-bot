@@ -1,8 +1,11 @@
+import pytest
+
 from grill_bot.models.github import IssueNumber, IssueRef, RepoName
 from tests.dsl import DEFAULT_HUB_URL, Scenario, given, then, when
 
 PYTHON_REPO = RepoName("owner/python")
 TERRAFORM_REPO = RepoName("owner/terraform")
+MALFORMED_REPOS = ["not-a-repo", "/repo", "owner/", "owner/repo/extra", "owner/repo/"]
 
 
 def _ref(repo: str, number: int) -> IssueRef:
@@ -20,14 +23,28 @@ def test_when_escalations_span_several_repos(scenario: Scenario) -> None:
     when.the_repos_are_polled(scenario, repos=[PYTHON_REPO, TERRAFORM_REPO])
     then.the_escalations_detected_were(
         scenario,
-        expected=[_ref(PYTHON_REPO, 7), _ref(PYTHON_REPO, 9), _ref(TERRAFORM_REPO, 3)],
+        expected=[_ref(PYTHON_REPO, 9), _ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)],
     )
 
 
 def test_when_no_issue_awaits_grilling(scenario: Scenario) -> None:
-    given.issues_await_grilling(scenario, by_repo={})
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [], TERRAFORM_REPO: []})
     when.the_repos_are_polled(scenario, repos=[PYTHON_REPO, TERRAFORM_REPO])
     then.the_escalations_detected_were(scenario, expected=[])
+
+
+def test_when_an_escalation_is_closed(scenario: Scenario) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [42]})
+    given.a_closed_escalation(scenario, issue=_ref(PYTHON_REPO, 41))
+    when.the_repos_are_polled(scenario, repos=[PYTHON_REPO])
+    then.the_escalations_detected_were(scenario, expected=[_ref(PYTHON_REPO, 42)])
+
+
+def test_when_an_escalation_is_already_opened(scenario: Scenario) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [42]})
+    given.an_opened_escalation(scenario, issue=_ref(PYTHON_REPO, 43))
+    when.the_repos_are_polled(scenario, repos=[PYTHON_REPO])
+    then.the_escalations_detected_were(scenario, expected=[_ref(PYTHON_REPO, 42)])
 
 
 def test_when_grill_repos_is_not_set(scenario: Scenario) -> None:
@@ -39,9 +56,10 @@ def test_when_grill_repos_is_not_set(scenario: Scenario) -> None:
     )
 
 
-def test_when_grill_repos_contains_a_bad_format(scenario: Scenario) -> None:
+@pytest.mark.parametrize("raw", [*MALFORMED_REPOS, f"{PYTHON_REPO},not-a-repo"])
+def test_when_grill_repos_has_bad_format(scenario: Scenario, raw: str) -> None:
     given.no_special_setup(scenario)
-    when.grill_repos_env_is_parsed(scenario, "not-a-repo")
+    when.grill_repos_env_is_parsed(scenario, raw)
     then.startup_was_rejected_naming(scenario, "GRILL_REPOS")
 
 
@@ -57,7 +75,8 @@ def test_when_hub_repo_is_not_set(scenario: Scenario) -> None:
     then.the_default_hub_url_is(scenario, url=DEFAULT_HUB_URL)
 
 
-def test_when_hub_repo_has_bad_format(scenario: Scenario) -> None:
+@pytest.mark.parametrize("raw", MALFORMED_REPOS)
+def test_when_hub_repo_has_bad_format(scenario: Scenario, raw: str) -> None:
     given.no_special_setup(scenario)
-    when.hub_repo_env_is_parsed(scenario, "not-a-repo")
+    when.hub_repo_env_is_parsed(scenario, raw)
     then.startup_was_rejected_naming(scenario, "GRILL_HUB_REPO")

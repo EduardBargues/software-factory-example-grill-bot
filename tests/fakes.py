@@ -1,0 +1,154 @@
+from dataclasses import dataclass, field
+from pathlib import Path
+from subprocess import CalledProcessError, CompletedProcess
+
+from github import GithubException, UnknownObjectException
+from slack_sdk.errors import SlackApiError
+
+from grill_bot.models.git import CloneUrl
+from grill_bot.models.github import IssueRef
+
+_ISSUE_STATES = ("open", "closed", "all")
+
+
+def repo_url(repo: str) -> CloneUrl:
+    return CloneUrl(f"https://github.com/{repo}.git")
+
+
+def _not_found() -> UnknownObjectException:
+    return UnknownObjectException(404, {"message": "Not Found"})
+
+
+def _slack_error(code: str) -> SlackApiError:
+    return SlackApiError(code, {"ok": False, "error": code})  # type: ignore[no-untyped-call]
+
+
+@dataclass(frozen=True)
+class FakeLabel:
+    name: str
+
+
+@dataclass
+class FakeIssue:
+    number: int
+    title: str
+    body: str
+    state: str
+    labels: list[FakeLabel]
+
+    def label_names(self) -> list[str]:
+        return [label.name for label in self.labels]
+
+    def remove_from_labels(self, name: str) -> None:
+        if name not in self.label_names():
+            raise _not_found()
+        self.labels = [label for label in self.labels if label.name != name]
+
+    def add_to_labels(self, name: str) -> None:
+        if name not in self.label_names():
+            self.labels.append(FakeLabel(name))
+
+
+@dataclass
+class FakeRepo:
+    issues: dict[int, FakeIssue] = field(default_factory=dict)
+
+    def get_issue(self, number: int) -> FakeIssue:
+        if number not in self.issues:
+            raise _not_found()
+        return self.issues[number]
+
+    def get_issues(self, state: str = "open") -> list[FakeIssue]:
+        if state not in _ISSUE_STATES:
+            raise GithubException(422, {"message": "Validation Failed"})
+        newest_first = sorted(self.issues.values(), key=lambda issue: issue.number, reverse=True)
+        return [issue for issue in newest_first if state in ("all", issue.state)]
+
+
+class FakeGitHub:
+    def __init__(self) -> None:
+        self.repos: dict[str, FakeRepo] = {}
+
+    def get_repo(self, name: str) -> FakeRepo:
+        if name not in self.repos:
+            raise _not_found()
+        return self.repos[name]
+
+    def add_repo(self, name: str) -> FakeRepo:
+        return self.repos.setdefault(name, FakeRepo())
+
+    def add_issue(
+        self,
+        ref: IssueRef,
+        *,
+        label: str,
+        title: str = "Test issue",
+        body: str = "Test body",
+        state: str = "open",
+    ) -> None:
+        issue = FakeIssue(ref.number, title, body, state, [FakeLabel(label)])
+        self.add_repo(ref.repo).issues[ref.number] = issue
+
+    def issue(self, ref: IssueRef) -> FakeIssue:
+        return self.get_repo(ref.repo).get_issue(ref.number)
+
+
+class FakeGit:
+    def __init__(self, github: FakeGitHub, hub_url: CloneUrl) -> None:
+        self.github = github
+        self.hub_url = hub_url
+        self.uncloneable: set[CloneUrl] = set()
+
+    def run(
+        self, cmd: list[str], *, check: bool = False, **_kwargs: object
+    ) -> CompletedProcess[str]:
+        code, error = self._execute(cmd)
+        if check and code:
+            raise CalledProcessError(code, cmd, stderr=error)
+        return CompletedProcess(cmd, code, "", error)
+
+    def _execute(self, cmd: list[str]) -> tuple[int, str]:
+        match cmd:
+            case ["git", "clone", url, into]:
+                return self._clone(url, Path(into))
+            case ["git", "clone", "--depth", depth, url, into]:
+                if not depth.isdecimal() or int(depth) == 0:
+                    return 128, f"fatal: depth {depth} is not a positive number"
+                return self._clone(url, Path(into))
+            case ["git", *_]:
+                raise NotImplementedError(f"FakeGit does not model: {' '.join(cmd)}")
+        raise FileNotFoundError(cmd[0])
+
+    def _clone(self, url: str, into: Path) -> tuple[int, str]:
+        hosted = {repo_url(name) for name in self.github.repos}
+        if url not in hosted | {self.hub_url} or url in self.uncloneable:
+            return 128, f"fatal: repository '{url}' not found"
+        if into.exists() and any(into.iterdir()):
+            return 128, f"fatal: destination path '{into}' already exists"
+        (into / ".git").mkdir(parents=True)
+        (into / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+        if url == self.hub_url:
+            skill = into / ".claude" / "skills" / "grilling" / "SKILL.md"
+            skill.parent.mkdir(parents=True)
+            skill.write_text("# grilling")
+        return 0, ""
+
+
+class FakeReactions:
+    def __init__(self) -> None:
+        self._by_message: dict[tuple[str, str], set[str]] = {}
+
+    def reactions_for(self, channel: str, timestamp: str) -> set[str]:
+        return self._by_message.setdefault((channel, timestamp), set())
+
+    def add(self, *, channel: str, timestamp: str, name: str) -> None:
+        reactions = self.reactions_for(channel, timestamp)
+        if name in reactions:
+            raise _slack_error("already_reacted")
+        reactions.add(name)
+
+    def remove(self, *, channel: str, timestamp: str, name: str) -> None:
+        reactions = self.reactions_for(channel, timestamp)
+        if name not in reactions:
+            raise _slack_error("no_reaction")
+        reactions.remove(name)
