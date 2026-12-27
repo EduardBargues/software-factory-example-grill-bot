@@ -113,7 +113,7 @@ class FakeGit:
         self.github = github
         self.hub_url = hub_url
         self.uncloneable: set[CloneUrl] = set()
-        self.clone_seconds: dict[str, int] = {}
+        self.clone_seconds: dict[CloneUrl, int] = {}
         self.helpers_left_running = 0
 
     def run(
@@ -125,7 +125,7 @@ class FakeGit:
         env: dict[str, str] | None = None,
         **_kwargs: object,
     ) -> CompletedProcess[str]:
-        if timeout is not None and self.clone_seconds.get(cmd[-2], 0) > timeout:
+        if timeout is not None and self.clone_seconds.get(CloneUrl(cmd[-2]), 0) > timeout:
             self._kill(Path(cmd[-1]), timeout, env or {})
             raise TimeoutExpired(cmd, timeout)
         code, error = self._execute(cmd)
