@@ -21,7 +21,7 @@ _MODEL = "claude-opus-5-6"
 # Grilling is read-only: allow reading/searching + sub-agents, nothing that can mutate the repo.
 _READ_ONLY_TOOLS = ["Read", "Grep", "Glob", "WebFetch", "Task"]
 
-# Called with each assistant text block as it arrives, so a turn can be streamed live (#46).
+# Called with each of the session's own text blocks as it arrives, to stream a turn live (#46).
 OnChunk = Callable[[str], None]
 
 
@@ -46,8 +46,8 @@ def _consume(stdout: IO[str], on_chunk: OnChunk) -> tuple[SessionId, str]:
     """Reads `stream-json` line by line: forwards each of the session's own text blocks to
     `on_chunk` as it arrives, and returns the session id plus those blocks joined.
 
-    A turn can emit several assistant messages (the skill may dispatch a sub-agent); streaming
-    each block means none is dropped and the human sees the grilling unfold live (#46).
+    A turn can emit several assistant messages; streaming each of the session's own blocks means
+    none is dropped and the human sees the grilling unfold live (#46).
     """
     session_id = ""
     blocks: list[str] = []
@@ -106,7 +106,7 @@ def start_session(
 ) -> OpenedSession:
     """Starts a fresh claude session in `cwd`; returns the new session and its first reply.
 
-    Each assistant block is forwarded to `on_chunk` as it arrives so the opener can stream live.
+    Each of the session's own blocks is forwarded to `on_chunk` so the opener can stream live.
     """
     session_id, reply = _run_stream(_base_cmd(), context, cwd, timeout, on_chunk)
     return OpenedSession(session=ClaudeSession(id=session_id), reply=reply)
@@ -121,7 +121,7 @@ def resume_session(
 ) -> str:
     """Resumes an existing claude session in `cwd` with the human's answer; returns the reply.
 
-    Each assistant block is forwarded to `on_chunk` as it arrives so the turn can stream live.
+    Each of the session's own blocks is forwarded to `on_chunk` so the turn can stream live.
     Tool flags (--model etc.) are re-passed because --resume does not restore them.
     """
     _, reply = _run_stream(
