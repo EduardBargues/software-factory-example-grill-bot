@@ -110,7 +110,7 @@ def test_when_github_fails_for_one_repo(scenario: Scenario, tmp_path: Path) -> N
         scenario, repos=[PYTHON_REPO, TERRAFORM_REPO], workdir_base=tmp_path
     )
     then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(TERRAFORM_REPO, 3)])
-    then.the_failures_logged_were(scenario, "Server Error")
+    then.the_failures_logged_were(scenario, "too many 502 error responses")
     then.the_failures_logged_named(scenario, PYTHON_REPO)
 
 
@@ -121,7 +121,7 @@ def test_when_github_recovers_after_a_failed_poll(scenario: Scenario, tmp_path: 
     given.github_will_list_issues_again(scenario, repo=PYTHON_REPO)
     when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
     then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 7)])
-    then.the_failures_logged_were(scenario, "Server Error")
+    then.the_failures_logged_were(scenario, "too many 502 error responses")
 
 
 def test_when_a_failed_escalation_is_polled_again(scenario: Scenario, tmp_path: Path) -> None:
