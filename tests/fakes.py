@@ -57,7 +57,8 @@ class FakeRepo:
     def get_issues(self, state: str = "open") -> list[FakeIssue]:
         if state not in _ISSUE_STATES:
             raise GithubException(422, {"message": "Validation Failed"})
-        return [issue for issue in self.issues.values() if state in ("all", issue.state)]
+        newest_first = sorted(self.issues.values(), key=lambda issue: issue.number, reverse=True)
+        return [issue for issue in newest_first if state in ("all", issue.state)]
 
 
 class FakeGitHub:

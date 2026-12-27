@@ -23,7 +23,7 @@ def test_when_escalations_span_several_repos(scenario: Scenario) -> None:
     when.the_repos_are_polled(scenario, repos=[PYTHON_REPO, TERRAFORM_REPO])
     then.the_escalations_detected_were(
         scenario,
-        expected=[_ref(PYTHON_REPO, 7), _ref(PYTHON_REPO, 9), _ref(TERRAFORM_REPO, 3)],
+        expected=[_ref(PYTHON_REPO, 9), _ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)],
     )
 
 
