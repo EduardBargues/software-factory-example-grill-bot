@@ -167,7 +167,8 @@ class FakeFullDisk:
 
     def write(self, path: Path, data: str) -> int:
         if path.name == self.refusing:
-            raise OSError(errno.ENOSPC, "No space left on device", str(path))
+            self.write_text(path, "")
+            raise OSError(errno.ENOSPC, "No space left on device")
         return self.write_text(path, data)
 
 
