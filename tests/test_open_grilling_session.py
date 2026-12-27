@@ -47,6 +47,15 @@ def test_when_the_issue_repo_cannot_be_cloned(scenario: Scenario, tmp_path: Path
     then.the_grilling_session_was_not_opened(scenario, for_issue=ISSUE)
 
 
+def test_when_the_hub_cannot_be_cloned(scenario: Scenario, tmp_path: Path) -> None:
+    given.an_escalation_to_open(scenario, issue=ISSUE, titled="Sharpen the spec", body="Please.")
+    given.the_hub_will_not_clone(scenario)
+    when.the_escalation_is_opened(
+        scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
+    )
+    then.the_grilling_session_was_not_opened(scenario, for_issue=ISSUE)
+
+
 def test_when_the_active_label_cannot_be_added(scenario: Scenario, tmp_path: Path) -> None:
     given.an_escalation_to_open(scenario, issue=ISSUE, titled="Sharpen the spec", body="Please.")
     given.the_label_will_not_be_added(scenario, issue=ISSUE, label=Label.ACTIVE)

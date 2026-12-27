@@ -223,6 +223,9 @@ class _Given:
     def the_issue_repo_will_not_clone(self, scenario: Scenario, *, issue: IssueRef) -> None:
         scenario.git.uncloneable.add(repo_url(issue.repo))
 
+    def the_hub_will_not_clone(self, scenario: Scenario) -> None:
+        scenario.git.uncloneable.add(HUB_URL)
+
     def the_label_will_not_be_added(
         self, scenario: Scenario, *, issue: IssueRef, label: Label
     ) -> None:
