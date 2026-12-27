@@ -162,6 +162,9 @@ class _Given:
     def a_closed_escalation(self, scenario: Scenario, *, issue: IssueRef) -> None:
         scenario.github.add_issue(issue, label=Label.GRILL, state="closed")
 
+    def an_opened_escalation(self, scenario: Scenario, *, issue: IssueRef) -> None:
+        scenario.github.add_issue(issue, label=Label.ACTIVE)
+
     def an_escalation_to_open(
         self, scenario: Scenario, *, issue: IssueRef, titled: str, body: str
     ) -> None:

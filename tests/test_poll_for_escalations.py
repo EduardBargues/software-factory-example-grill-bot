@@ -40,6 +40,13 @@ def test_when_an_escalation_is_closed(scenario: Scenario) -> None:
     then.the_escalations_detected_were(scenario, expected=[_ref(PYTHON_REPO, 42)])
 
 
+def test_when_an_escalation_is_already_opened(scenario: Scenario) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [42]})
+    given.an_opened_escalation(scenario, issue=_ref(PYTHON_REPO, 43))
+    when.the_repos_are_polled(scenario, repos=[PYTHON_REPO])
+    then.the_escalations_detected_were(scenario, expected=[_ref(PYTHON_REPO, 42)])
+
+
 def test_when_grill_repos_is_not_set(scenario: Scenario) -> None:
     given.no_special_setup(scenario)
     when.the_default_repos_are_read(scenario)
