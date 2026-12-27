@@ -43,8 +43,8 @@ def _base_cmd() -> list[str]:
 
 
 def _consume(stdout: IO[str], on_chunk: OnChunk) -> tuple[SessionId, str]:
-    """Reads `stream-json` line by line: forwards each assistant text block to `on_chunk` as it
-    arrives, and returns the session id plus every block joined.
+    """Reads `stream-json` line by line: forwards each of the session's own text blocks to
+    `on_chunk` as it arrives, and returns the session id plus those blocks joined.
 
     A turn can emit several assistant messages (the skill may dispatch a sub-agent); streaming
     each block means none is dropped and the human sees the grilling unfold live (#46).
@@ -56,7 +56,7 @@ def _consume(stdout: IO[str], on_chunk: OnChunk) -> tuple[SessionId, str]:
         if not line:
             continue
         event = json.loads(line)
-        if event.get("type") == "assistant":
+        if event.get("type") == "assistant" and event.get("parent_tool_use_id") is None:
             for part in event.get("message", {}).get("content", []):
                 if part.get("type") == "text":
                     text = str(part.get("text", ""))
