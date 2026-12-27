@@ -30,7 +30,7 @@ from grill_bot.use_cases.on_bot_mentioned import (
     on_bot_mentioned,
 )
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
-from grill_bot.use_cases.poll_for_escalations import find_escalations, poll_for_escalations
+from grill_bot.use_cases.poll_for_escalations import poll_for_escalations
 from tests.fakes import (
     FakeFullDisk,
     FakeGit,
@@ -111,7 +111,6 @@ class Scenario:
         self.logs = logs
         self.client: MockType = mocker.MagicMock()
         self.sessions: list[GrillingSession] = []
-        self.detected: list[IssueRef] = []
         self.default_repos: list[RepoName] = []
         self.parsed_hub_url: CloneUrl | None = None
         self.parse_error: ValueError | None = None
@@ -268,9 +267,6 @@ class _When:
             team=TeamId(TEAM_ID),
         )
         on_bot_mentioned(scenario.client, GITHUB_TOKEN, scenario.sessions, mention)
-
-    def the_repos_are_polled(self, scenario: Scenario, *, repos: list[RepoName]) -> None:
-        scenario.detected = find_escalations(GITHUB_TOKEN, repos)
 
     def the_bot_polls_for_escalations(
         self, scenario: Scenario, *, repos: list[RepoName], workdir_base: Path
@@ -433,11 +429,6 @@ class _Then:
             channel=CHANNEL, text=NUDGE_MESSAGE, thread_ts=in_thread
         )
         scenario.claude_popen.assert_not_called()
-
-    def the_escalations_detected_were(
-        self, scenario: Scenario, *, expected: list[IssueRef]
-    ) -> None:
-        assert scenario.detected == expected
 
     def the_default_polled_repos_are(self, scenario: Scenario, *, repos: list[RepoName]) -> None:
         assert scenario.default_repos == repos

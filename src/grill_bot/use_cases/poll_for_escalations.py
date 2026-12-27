@@ -7,24 +7,17 @@ from grill_bot.models.github import IssueRef, Label, RepoName
 logger = logging.getLogger(__name__)
 
 
-def find_escalations(token: str, repos: list[RepoName]) -> list[IssueRef]:
-    return [
-        IssueRef(repo=repo, number=number)
-        for repo in repos
-        for number in github.list_issues_by_label(token, repo, Label.GRILL)
-    ]
-
-
 def poll_for_escalations(
     token: str, repos: list[RepoName], open_session: Callable[[IssueRef], None]
 ) -> None:
     for repo in repos:
         try:
-            issues = find_escalations(token, [repo])
+            numbers = github.list_issues_by_label(token, repo, Label.GRILL)
         except Exception:
             logger.exception("listing escalations in %s failed", repo)
             continue
-        for issue in issues:
+        for number in numbers:
+            issue = IssueRef(repo=repo, number=number)
             logger.info("opening grilling session for %s", issue.label)
             try:
                 open_session(issue)

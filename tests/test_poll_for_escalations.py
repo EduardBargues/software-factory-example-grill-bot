@@ -14,39 +14,45 @@ def _ref(repo: str, number: int) -> IssueRef:
     return IssueRef(repo=RepoName(repo), number=IssueNumber(number))
 
 
-def test_when_a_repo_has_a_grilling_escalation(scenario: Scenario) -> None:
+def test_when_a_repo_has_a_grilling_escalation(scenario: Scenario, tmp_path: Path) -> None:
     given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [42]})
-    when.the_repos_are_polled(scenario, repos=[PYTHON_REPO])
-    then.the_escalations_detected_were(scenario, expected=[_ref(PYTHON_REPO, 42)])
+    when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
+    then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 42)])
 
 
-def test_when_escalations_span_several_repos(scenario: Scenario) -> None:
+def test_when_escalations_span_several_repos(scenario: Scenario, tmp_path: Path) -> None:
     given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7, 9], TERRAFORM_REPO: [3]})
-    when.the_repos_are_polled(scenario, repos=[PYTHON_REPO, TERRAFORM_REPO])
-    then.the_escalations_detected_were(
-        scenario,
-        expected=[_ref(PYTHON_REPO, 9), _ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)],
+    when.the_bot_polls_for_escalations(
+        scenario, repos=[PYTHON_REPO, TERRAFORM_REPO], workdir_base=tmp_path
     )
+    then.the_grilling_sessions_opened_were(
+        scenario,
+        for_issues=[_ref(PYTHON_REPO, 9), _ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)],
+    )
+    then.the_failures_logged_were(scenario)
 
 
-def test_when_no_issue_awaits_grilling(scenario: Scenario) -> None:
+def test_when_no_issue_awaits_grilling(scenario: Scenario, tmp_path: Path) -> None:
     given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [], TERRAFORM_REPO: []})
-    when.the_repos_are_polled(scenario, repos=[PYTHON_REPO, TERRAFORM_REPO])
-    then.the_escalations_detected_were(scenario, expected=[])
+    when.the_bot_polls_for_escalations(
+        scenario, repos=[PYTHON_REPO, TERRAFORM_REPO], workdir_base=tmp_path
+    )
+    then.the_grilling_sessions_opened_were(scenario, for_issues=[])
+    then.the_failures_logged_were(scenario)
 
 
-def test_when_an_escalation_is_closed(scenario: Scenario) -> None:
+def test_when_an_escalation_is_closed(scenario: Scenario, tmp_path: Path) -> None:
     given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [42]})
     given.a_closed_escalation(scenario, issue=_ref(PYTHON_REPO, 41))
-    when.the_repos_are_polled(scenario, repos=[PYTHON_REPO])
-    then.the_escalations_detected_were(scenario, expected=[_ref(PYTHON_REPO, 42)])
+    when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
+    then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 42)])
 
 
-def test_when_an_escalation_is_already_opened(scenario: Scenario) -> None:
+def test_when_an_escalation_is_already_opened(scenario: Scenario, tmp_path: Path) -> None:
     given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [42]})
     given.an_opened_escalation(scenario, issue=_ref(PYTHON_REPO, 43))
-    when.the_repos_are_polled(scenario, repos=[PYTHON_REPO])
-    then.the_escalations_detected_were(scenario, expected=[_ref(PYTHON_REPO, 42)])
+    when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
+    then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 42)])
 
 
 def test_when_grill_repos_is_not_set(scenario: Scenario) -> None:
@@ -82,17 +88,6 @@ def test_when_hub_repo_has_bad_format(scenario: Scenario, raw: str) -> None:
     given.no_special_setup(scenario)
     when.hub_repo_env_is_parsed(scenario, raw)
     then.startup_was_rejected_naming(scenario, "GRILL_HUB_REPO")
-
-
-def test_when_a_poll_finds_escalations_in_several_repos(scenario: Scenario, tmp_path: Path) -> None:
-    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7], TERRAFORM_REPO: [3]})
-    when.the_bot_polls_for_escalations(
-        scenario, repos=[PYTHON_REPO, TERRAFORM_REPO], workdir_base=tmp_path
-    )
-    then.the_grilling_sessions_opened_were(
-        scenario, for_issues=[_ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)]
-    )
-    then.the_failures_logged_were(scenario)
 
 
 def test_when_an_escalation_cannot_be_opened(scenario: Scenario, tmp_path: Path) -> None:
