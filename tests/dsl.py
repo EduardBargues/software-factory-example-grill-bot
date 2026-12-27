@@ -322,7 +322,7 @@ class _Then:
         assert len(scenario.messages.posted) == 1
         assert len(scenario.sessions) == 1
 
-    def the_first_session_workdir_still_holds(
+    def the_first_session_workdir_still_held(
         self, scenario: Scenario, path: str, *, among_sessions: int
     ) -> None:
         assert len(scenario.sessions) == among_sessions

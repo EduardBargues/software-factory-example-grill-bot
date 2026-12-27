@@ -113,7 +113,7 @@ def test_when_an_escalation_with_a_live_session_is_opened_again(
     when.the_escalation_is_opened(
         scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
     )
-    then.the_first_session_workdir_still_holds(scenario, "repo/notes.md", among_sessions=2)
+    then.the_first_session_workdir_still_held(scenario, "repo/notes.md", among_sessions=2)
 
 
 def test_when_opening_again_fails_beside_a_live_session(scenario: Scenario, tmp_path: Path) -> None:
@@ -127,7 +127,7 @@ def test_when_opening_again_fails_beside_a_live_session(scenario: Scenario, tmp_
     when.the_escalation_is_opened(
         scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
     )
-    then.the_first_session_workdir_still_holds(scenario, "repo/notes.md", among_sessions=1)
+    then.the_first_session_workdir_still_held(scenario, "repo/notes.md", among_sessions=1)
 
 
 def test_when_an_escalation_is_opened_again_after_a_failure(
