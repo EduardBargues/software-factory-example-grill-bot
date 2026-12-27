@@ -236,7 +236,7 @@ class _Given:
     def slack_will_refuse_the_opener(self, scenario: Scenario) -> None:
         scenario.messages.refusals = 1
 
-    def the_session_file_cannot_be_written(self, scenario: Scenario) -> None:
+    def the_session_file_will_not_be_written(self, scenario: Scenario) -> None:
         disk = FakeFullDisk(refusing="session.json")
         scenario.mocker.patch.object(Path, "write_text", autospec=True, side_effect=disk.write)
 

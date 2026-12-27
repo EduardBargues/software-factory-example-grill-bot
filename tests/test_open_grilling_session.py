@@ -86,7 +86,7 @@ def test_when_the_label_cannot_be_swapped_back(scenario: Scenario, tmp_path: Pat
 
 def test_when_the_session_file_cannot_be_written(scenario: Scenario, tmp_path: Path) -> None:
     given.an_escalation_to_open(scenario, issue=ISSUE, titled="Test issue", body="Test body")
-    given.the_session_file_cannot_be_written(scenario)
+    given.the_session_file_will_not_be_written(scenario)
     given.claude_will_reply(scenario, "What problem does this solve?")
     when.the_escalation_is_opened(
         scenario, issue=ISSUE, default_channel=CHANNEL, workdir_base=tmp_path
