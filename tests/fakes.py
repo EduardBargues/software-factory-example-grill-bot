@@ -2,6 +2,7 @@ import errno
 from dataclasses import dataclass, field
 from itertools import count
 from pathlib import Path
+from signal import SIGKILL
 from subprocess import TimeoutExpired
 from typing import Self
 
@@ -147,10 +148,11 @@ class FakeGit:
             self._group_leaders.add(process.pid)
         return process
 
-    def killpg(self, pgid: int, _signal: int) -> None:
+    def killpg(self, pgid: int, sig: int) -> None:
         if pgid not in self._group_leaders:
             raise ProcessLookupError(errno.ESRCH, "No such process")
-        self.still_running.discard(pgid)
+        if sig == SIGKILL:
+            self.still_running.discard(pgid)
 
     def transfer(self, process: FakeGitProcess, timeout: float | None) -> tuple[int, str]:
         cmd = process.args
