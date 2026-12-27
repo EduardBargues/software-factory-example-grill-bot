@@ -112,7 +112,7 @@ class FakeGit:
                     return 128, f"fatal: depth {depth} is not a positive number"
                 return self._clone(url, Path(into))
             case ["git", *_]:
-                return 129, f"usage: {' '.join(cmd)} is not a command git accepts"
+                raise NotImplementedError(f"FakeGit does not model: {' '.join(cmd)}")
         raise FileNotFoundError(cmd[0])
 
     def _clone(self, url: str, into: Path) -> tuple[int, str]:
