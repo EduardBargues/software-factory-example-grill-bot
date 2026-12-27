@@ -232,6 +232,8 @@ def _assert_headless_turn(command: list[str]) -> None:
     assert _value_of(command, "--model") == GRILLING_MODEL
     assert _value_of(command, "--output-format") == "stream-json"
     assert "--verbose" in command
+    assert "--allowedTools" in command
+    assert "Edit" not in command
 
 
 def _clone_command(url: str, into: Path) -> list[str]:
@@ -262,8 +264,6 @@ class _Then:
         assert with_session_id in command
         _assert_headless_turn(command)
         scenario.claude_proc.stdin.write.assert_called_once_with(with_answer)
-        assert "--allowedTools" in command
-        assert "Edit" not in command
         assert scenario.claude_popen.call_args.kwargs["cwd"] == scenario.workdir_base / in_thread
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
@@ -328,8 +328,6 @@ class _Then:
         command = scenario.claude_popen.call_args.args[0]
         assert "--resume" not in command
         _assert_headless_turn(command)
-        assert "--allowedTools" in command
-        assert "Edit" not in command
         prompt = scenario.claude_proc.stdin.write.call_args.args[0]
         assert "/grilling" in prompt
         assert "Test issue" in prompt
