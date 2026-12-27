@@ -138,17 +138,17 @@ class FakeReactions:
     def __init__(self) -> None:
         self._by_message: dict[tuple[str, str], set[str]] = {}
 
-    def on_message(self, channel: str, timestamp: str) -> set[str]:
+    def reactions_for(self, channel: str, timestamp: str) -> set[str]:
         return self._by_message.setdefault((channel, timestamp), set())
 
     def add(self, *, channel: str, timestamp: str, name: str) -> None:
-        reactions = self.on_message(channel, timestamp)
+        reactions = self.reactions_for(channel, timestamp)
         if name in reactions:
             raise _slack_error("already_reacted")
         reactions.add(name)
 
     def remove(self, *, channel: str, timestamp: str, name: str) -> None:
-        reactions = self.on_message(channel, timestamp)
+        reactions = self.reactions_for(channel, timestamp)
         if name not in reactions:
             raise _slack_error("no_reaction")
         reactions.remove(name)

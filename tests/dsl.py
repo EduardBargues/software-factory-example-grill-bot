@@ -268,7 +268,7 @@ class _Then:
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
-        assert scenario.reactions.on_message(CHANNEL, MESSAGE_TS) == {Reaction.DONE}
+        assert scenario.reactions.reactions_for(CHANNEL, MESSAGE_TS) == {Reaction.DONE}
 
     def the_bot_streamed(self, scenario: Scenario, reply: str) -> None:
         assert _streamed_text(scenario) == f"{reply}\n\n"
@@ -282,7 +282,7 @@ class _Then:
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
-        assert scenario.reactions.on_message(CHANNEL, MESSAGE_TS) == {Reaction.FAILED}
+        assert scenario.reactions.reactions_for(CHANNEL, MESSAGE_TS) == {Reaction.FAILED}
 
     def the_bot_said_the_mention_was_not_in_an_active_grilling_session(
         self, scenario: Scenario, *, in_thread: str
@@ -335,7 +335,7 @@ class _Then:
         started = scenario.sessions[0]
         assert started.claude_session is not None
         assert started.claude_session.id == with_session_id
-        assert scenario.reactions.on_message(CHANNEL, MESSAGE_TS) == {Reaction.DONE}
+        assert scenario.reactions.reactions_for(CHANNEL, MESSAGE_TS) == {Reaction.DONE}
 
     def the_grilling_session_was_opened(
         self, scenario: Scenario, *, in_channel: str, for_issue: IssueRef
