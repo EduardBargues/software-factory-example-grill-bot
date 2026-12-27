@@ -94,7 +94,7 @@ def swap_label(token: str, repo: RepoName, number: IssueNumber, remove: Label, a
     client = Github(auth=Auth.Token(token))
     try:
         issue = client.get_repo(repo).get_issue(number)
-        issue.remove_from_labels(remove)
         issue.add_to_labels(add)
+        issue.remove_from_labels(remove)
     finally:
         client.close()

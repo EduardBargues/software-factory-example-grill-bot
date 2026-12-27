@@ -1,3 +1,4 @@
+import errno
 from dataclasses import dataclass, field
 from pathlib import Path
 from subprocess import CalledProcessError, CompletedProcess
@@ -19,6 +20,10 @@ def _not_found() -> UnknownObjectException:
     return UnknownObjectException(404, {"message": "Not Found"})
 
 
+def _forbidden() -> GithubException:
+    return GithubException(403, {"message": "Resource not accessible by personal access token"})
+
+
 def _slack_error(code: str) -> SlackApiError:
     return SlackApiError(code, {"ok": False, "error": code})  # type: ignore[no-untyped-call]
 
@@ -35,16 +40,22 @@ class FakeIssue:
     body: str
     state: str
     labels: list[FakeLabel]
+    refused_additions: set[str] = field(default_factory=set)
+    refused_removals: set[str] = field(default_factory=set)
 
     def label_names(self) -> list[str]:
         return [label.name for label in self.labels]
 
     def remove_from_labels(self, name: str) -> None:
+        if name in self.refused_removals:
+            raise _forbidden()
         if name not in self.label_names():
             raise _not_found()
         self.labels = [label for label in self.labels if label.name != name]
 
     def add_to_labels(self, name: str) -> None:
+        if name in self.refused_additions:
+            raise _forbidden()
         if name not in self.label_names():
             self.labels.append(FakeLabel(name))
 
@@ -132,6 +143,32 @@ class FakeGit:
             skill.parent.mkdir(parents=True)
             skill.write_text("# grilling")
         return 0, ""
+
+
+class FakeMessages:
+    def __init__(self, first_ts: str) -> None:
+        self.first_ts = first_ts
+        self.posted: list[str] = []
+        self.refusals = 0
+
+    def post(self, *, channel: str, text: str, thread_ts: str | None = None) -> dict[str, str]:
+        if self.refusals:
+            self.refusals -= 1
+            raise _slack_error("channel_not_found")
+        ts = f"{self.first_ts}.{len(self.posted)}" if self.posted else self.first_ts
+        self.posted.append(text)
+        return {"ts": ts}
+
+
+class FakeFullDisk:
+    def __init__(self, refusing: str) -> None:
+        self.refusing = refusing
+        self.write_text = Path.write_text
+
+    def write(self, path: Path, data: str) -> int:
+        if path.name == self.refusing:
+            raise OSError(errno.ENOSPC, "No space left on device", str(path))
+        return self.write_text(path, data)
 
 
 class FakeReactions:

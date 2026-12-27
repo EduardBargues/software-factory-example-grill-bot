@@ -1,13 +1,15 @@
 """Use case — open a grilling session from a detected escalation (the bot posts an invite).
 
-Resolves the channel from the issue, posts the opener that opens the thread (issue linked) and
-invites a human to start, prepares the on-disk workdir (hub skills + the repo clone), registers a
-*pending* `GrillingSession` and writes its `session.json`, and swaps the label so the escalation is
-not re-opened (home-repo ADR-0005). The grilling itself starts on the first mention in the thread
-(`on_bot_mentioned`), so every Claude turn streams live to the human who asked (#46).
+Resolves the channel from the issue, prepares the on-disk workdir (hub skills + the repo clone),
+swaps the label so the escalation is not re-opened (home-repo ADR-0005), posts the opener that
+opens the thread (issue linked) and invites a human to start, then registers a *pending*
+`GrillingSession` and writes its `session.json`. The grilling itself starts on the first mention
+in the thread (`on_bot_mentioned`), so every Claude turn streams live to the human who asked (#46).
 """
 
+import logging
 import re
+from pathlib import Path
 
 from slack_sdk import WebClient
 
@@ -17,6 +19,8 @@ from grill_bot.models.domain import REPO_CLONE_DIR, GrillingSession
 from grill_bot.models.git import CloneUrl
 from grill_bot.models.github import IssueRef, Label
 from grill_bot.models.slack import ChannelId, LinkUrl, SlackThread, ThreadTs
+
+logger = logging.getLogger(__name__)
 
 # An issue body may name the channel to grill in ("Grill in: #specs"); otherwise a default is used.
 _GRILL_IN_RE = re.compile(r"grill in:\s*#?([\w.-]+)", re.IGNORECASE)
@@ -41,6 +45,29 @@ def _session_metadata(session: GrillingSession) -> dict[str, object]:
     }
 
 
+def _prepare_workdir(workdir: Path, hub_url: CloneUrl, issue: IssueRef) -> None:
+    git.clone(hub_url, workdir / "hub")
+    file_system.copy_tree(workdir / "hub" / ".claude" / "skills", workdir / ".claude" / "skills")
+    file_system.remove(workdir / "hub")  # the hub clone was only a vehicle for its skills
+    git.clone(CloneUrl(f"https://github.com/{issue.repo}.git"), workdir / REPO_CLONE_DIR)
+
+
+def _post_opener(
+    client: WebClient, github_token: str, issue: IssueRef, channel: ChannelId, opener: str
+) -> ThreadTs:
+    try:
+        return ThreadTs(slack.post_message(client, channel, opener))
+    except Exception as post_error:
+        try:
+            github.swap_label(
+                github_token, issue.repo, issue.number, remove=Label.ACTIVE, add=Label.GRILL
+            )
+        except Exception:
+            logger.error("posting the opener for %s failed", issue.label, exc_info=post_error)
+            logger.exception("restoring the %s label on %s failed", Label.GRILL, issue.label)
+        raise
+
+
 def open_grilling_session(
     client: WebClient,
     github_token: str,
@@ -48,19 +75,24 @@ def open_grilling_session(
     issue: IssueRef,
     config: GrillConfig,
 ) -> None:
-    """Opens a session for an escalation: post the invite, prepare the workdir, register pending."""
+    """Opens a session for an escalation: prepare the workdir, post the invite, register pending."""
     details = github.fetch_issue(github_token, issue.repo, issue.number)
     channel = _resolve_channel(details.body, config.default_channel)
     url = LinkUrl(github.issue_url(issue.repo, issue.number))
     link = slack.mrkdwn_link(url, issue.label)
     opener = f"Thread to grill issue {link}: {details.title}. Mention me here to start."
-    thread_ts = ThreadTs(slack.post_message(client, channel, opener))
-    workdir = config.workdir_base / thread_ts
-    file_system.ensure_dir(workdir)
-    git.clone(config.hub_url, workdir / "hub")
-    file_system.copy_tree(workdir / "hub" / ".claude" / "skills", workdir / ".claude" / "skills")
-    file_system.remove(workdir / "hub")  # the hub clone was only a vehicle for its skills
-    git.clone(CloneUrl(f"https://github.com/{issue.repo}.git"), workdir / REPO_CLONE_DIR)
+    file_system.ensure_dir(config.workdir_base)
+    prefix = f"{issue.repo.replace('/', '__')}-{issue.number}-"
+    workdir = file_system.make_unique_dir(config.workdir_base, prefix)
+    try:
+        _prepare_workdir(workdir, config.hub_url, issue)
+        github.swap_label(
+            github_token, issue.repo, issue.number, remove=Label.GRILL, add=Label.ACTIVE
+        )
+        thread_ts = _post_opener(client, github_token, issue, channel, opener)
+    except Exception:
+        file_system.remove(workdir)
+        raise
     # Pending: no Claude session yet. The first mention in this thread starts it (on_bot_mentioned),
     # which streams the whole opening turn — questions included — live to the human who asked.
     session = GrillingSession(
@@ -69,6 +101,8 @@ def open_grilling_session(
         claude_session=None,
         workdir=workdir,
     )
-    file_system.write_json(workdir / "session.json", _session_metadata(session))
     sessions.append(session)
-    github.swap_label(github_token, issue.repo, issue.number, remove=Label.GRILL, add=Label.ACTIVE)
+    try:
+        file_system.write_json(workdir / "session.json", _session_metadata(session))
+    except OSError:
+        logger.exception("writing session.json for %s failed", issue.label)

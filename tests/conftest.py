@@ -7,5 +7,5 @@ from tests.dsl import Scenario
 
 
 @pytest.fixture
-def scenario(mocker: MockerFixture, tmp_path: Path) -> Scenario:
-    return Scenario(mocker, tmp_path)
+def scenario(mocker: MockerFixture, tmp_path: Path, caplog: pytest.LogCaptureFixture) -> Scenario:
+    return Scenario(mocker, tmp_path, caplog)

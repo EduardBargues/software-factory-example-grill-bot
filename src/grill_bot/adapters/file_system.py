@@ -7,12 +7,17 @@ adapter never sees another technology's model (one tech per adapter). See CODING
 import json
 import os
 import shutil
+import tempfile
 from pathlib import Path
 
 
 def ensure_dir(path: Path) -> None:
     """Creates `path` (and any parents) if it does not already exist."""
     path.mkdir(parents=True, exist_ok=True)
+
+
+def make_unique_dir(parent: Path, prefix: str) -> Path:
+    return Path(tempfile.mkdtemp(prefix=prefix, dir=parent))
 
 
 def copy_tree(src: Path, dst: Path) -> None:
