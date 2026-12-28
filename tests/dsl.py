@@ -38,6 +38,7 @@ from tests.fakes import (
     FakeGitHub,
     FakeMessages,
     FakeReactions,
+    FakeStreams,
     repo_url,
 )
 
@@ -123,7 +124,10 @@ class Scenario:
         self.claude_proc.stderr = mocker.MagicMock()
         self.claude_proc.stdout = _stream_lines("")
         self.claude_proc.wait.return_value = 0
-        self.client.chat_startStream.return_value = {"ts": STREAM_TS}
+        self.streams = FakeStreams(STREAM_TS)
+        self.client.chat_startStream.side_effect = self.streams.start
+        self.client.chat_appendStream.side_effect = self.streams.append
+        self.client.chat_stopStream.side_effect = self.streams.stop
         self.github = FakeGitHub(GITHUB_TOKEN)
         mocker.patch("grill_bot.adapters.github.Github", self.github.connect)
         self.messages = FakeMessages(OPENER_TS)

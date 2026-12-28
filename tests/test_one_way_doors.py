@@ -102,6 +102,7 @@ def test_the_owner_sees_the_design_and_is_asked_to_approve_it(scenario: Scenario
     assert "Closing a session" in question
     assert "`yes`" in question
     assert "`no`" in question
+    assert "what to change" in question
     assert issue_body(scenario) == ISSUE_BODY
 
 
@@ -110,8 +111,11 @@ def test_claude_is_told_how_to_show_a_one_way_door(scenario: Scenario) -> None:
     mention(scenario, "let's start")
     prompt = sent_to_claude(scenario)
     assert "## Design to approve: " in prompt
-    assert "field table" in prompt
+    assert "its types" in prompt
+    assert "field table (field, what it is for, example)" in prompt
     assert "when / feedback" in prompt
+    assert "what becomes hard to undo and who it affects" in prompt
+    assert "After feedback or a question, show the whole updated design again" in prompt
 
 
 def test_a_reply_without_a_design_asks_for_no_approval(scenario: Scenario) -> None:
@@ -135,8 +139,8 @@ def test_a_yes_records_the_design_as_approved_in_the_issue(scenario: Scenario) -
     assert "Recorded" in streamed
     assert "https://github.com/owner/repo/issues/42" in streamed
     assert streamed.endswith("Next question?\n\n")
-    assert "yes" in sent_to_claude(scenario)
-    assert "recorded" in sent_to_claude(scenario)
+    assert sent_to_claude(scenario).startswith("yes")
+    assert 'recorded the design of "Closing a session" as approved' in sent_to_claude(scenario)
 
 
 @pytest.mark.parametrize("answer", ["Yes", "yes.", "*YES!*", "`yes`"])
@@ -147,11 +151,13 @@ def test_a_bare_yes_counts_however_it_is_typed(scenario: Scenario, answer: str) 
     assert RECORD in issue_body(scenario)
 
 
-@pytest.mark.parametrize("answer", ["no", "yes, but rename `session`", "What is `Closed`?"])
+@pytest.mark.parametrize(
+    "answer", ["no", "ok", "not yet", "yes, but rename `session`", "What is `Closed`?"]
+)
 def test_any_other_answer_approves_nothing(scenario: Scenario, answer: str) -> None:
     start(scenario)
     mention(scenario, "let's start", claude_replies=SHOWN)
-    mention(scenario, answer)
+    assert "Recorded" not in mention(scenario, answer)
     assert issue_body(scenario) == ISSUE_BODY
     assert sent_to_claude(scenario).startswith(answer)
     assert "not approved" in sent_to_claude(scenario)
@@ -319,3 +325,15 @@ def test_the_last_design_asked_about_is_the_one_a_yes_approves(scenario: Scenari
     mention(scenario, "yes")
     assert RECORD in issue_body(scenario)
     assert TURN_FAILED_MESSAGE not in scenario.messages.posted
+
+
+def test_approving_again_works_whatever_the_name_and_design_hold(scenario: Scenario) -> None:
+    door = "close(session) [v1]"
+    design = r"The name matches `\d+\1`."
+    shown = f"## Design to approve: {door}\n\n{design}"
+    start(scenario)
+    mention(scenario, "let's start", claude_replies=shown)
+    mention(scenario, "yes", claude_replies=shown)
+    mention(scenario, "yes")
+    assert issue_body(scenario).count(f"## Approved design: {door}") == 1
+    assert design in issue_body(scenario)

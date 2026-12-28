@@ -250,3 +250,27 @@ class FakeReactions:
         if name not in reactions:
             raise _slack_error("no_reaction")
         reactions.remove(name)
+
+
+class FakeStreams:
+    def __init__(self, ts: str) -> None:
+        self._first_ts = ts
+        self._started = 0
+        self._open: set[tuple[str, str]] = set()
+
+    def start(self, *, channel: str, **_kwargs: object) -> dict[str, str]:
+        ts = f"{self._first_ts}.{self._started}" if self._started else self._first_ts
+        self._started += 1
+        self._open.add((channel, ts))
+        return {"ts": ts}
+
+    def append(self, *, channel: str, ts: str, **_kwargs: object) -> None:
+        self._require_open(channel, ts)
+
+    def stop(self, *, channel: str, ts: str) -> None:
+        self._require_open(channel, ts)
+        self._open.remove((channel, ts))
+
+    def _require_open(self, channel: str, ts: str) -> None:
+        if (channel, ts) not in self._open:
+            raise _slack_error("message_not_in_streaming_state")
