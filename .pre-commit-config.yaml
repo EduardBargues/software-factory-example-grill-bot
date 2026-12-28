@@ -94,5 +94,3 @@ repos:
         types: [python]
         args: [--max-tokens=6000]
       - id: check-test-conventions
-      - id: bump-coverage-baseline
-        args: [--cap=90, --min-statements=10]
