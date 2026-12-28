@@ -75,6 +75,14 @@ def fetch_issue(token: str, repo: RepoName, number: IssueNumber) -> Issue:
         client.close()
 
 
+def update_issue_body(token: str, repo: RepoName, number: IssueNumber, body: str) -> None:
+    client = Github(auth=Auth.Token(token))
+    try:
+        client.get_repo(repo).get_issue(number).edit(body=body)
+    finally:
+        client.close()
+
+
 def list_issues_by_label(token: str, repo: RepoName, label: Label) -> list[IssueNumber]:
     """Returns the numbers of open issues in `repo` ('owner/name') that carry `label`."""
     client = Github(auth=Auth.Token(token))

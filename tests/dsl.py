@@ -19,6 +19,7 @@ from grill_bot.models.slack import (
     Reaction,
     SlackThread,
     ThreadTs,
+    UserId,
 )
 from grill_bot.use_cases.on_bot_mentioned import (
     NUDGE_MESSAGE,
@@ -37,6 +38,7 @@ from tests.fakes import (
     FakeGitHub,
     FakeMessages,
     FakeReactions,
+    FakeStreams,
     repo_url,
 )
 
@@ -122,10 +124,12 @@ class Scenario:
         self.claude_proc.stderr = mocker.MagicMock()
         self.claude_proc.stdout = _stream_lines("")
         self.claude_proc.wait.return_value = 0
-        self.client.chat_startStream.return_value = {"ts": STREAM_TS}
-        self.github = FakeGitHub()
-        github_client = mocker.patch("grill_bot.adapters.github.Github").return_value
-        github_client.get_repo.side_effect = self.github.get_repo
+        self.streams = FakeStreams(STREAM_TS)
+        self.client.chat_startStream.side_effect = self.streams.start
+        self.client.chat_appendStream.side_effect = self.streams.append
+        self.client.chat_stopStream.side_effect = self.streams.stop
+        self.github = FakeGitHub(GITHUB_TOKEN)
+        mocker.patch("grill_bot.adapters.github.Github", self.github.connect)
         self.messages = FakeMessages(OPENER_TS)
         self.client.chat_postMessage.side_effect = self.messages.post
         self.reactions = FakeReactions()
@@ -159,7 +163,12 @@ class _Given:
         )
 
     def a_pending_grilling_session(
-        self, scenario: Scenario, *, in_thread: str, issue: IssueRef
+        self,
+        scenario: Scenario,
+        *,
+        in_thread: str,
+        issue: IssueRef,
+        approvers: frozenset[UserId] = frozenset(),
     ) -> None:
         scenario.github.add_issue(issue, label=Label.ACTIVE)
         scenario.sessions.append(
@@ -168,6 +177,7 @@ class _Given:
                 issue=issue,
                 claude_session=None,
                 workdir=scenario.workdir_base / in_thread,
+                approvers=approvers,
             )
         )
 

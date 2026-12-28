@@ -14,9 +14,10 @@ from pathlib import Path
 
 from slack_sdk import WebClient
 
+from grill_bot import one_way_doors
 from grill_bot.adapters import claude, file_system, github, slack
-from grill_bot.models.claude import ClaudeSession, EmptyAnswerError, GrillingAnswer
-from grill_bot.models.domain import REPO_CLONE_DIR, GrillingSession
+from grill_bot.models.claude import EmptyAnswerError, GrillingAnswer
+from grill_bot.models.domain import REPO_CLONE_DIR, GrillingSession, ProposedDesign
 from grill_bot.models.github import (
     CodeRef,
     Issue,
@@ -50,6 +51,10 @@ NUDGE_MESSAGE = (
     "Looks like that message was just my name. Mention me again with your answer "
     "and I'll pick it up."
 )
+NOT_AN_APPROVER_MESSAGE = (
+    "Only an approver can approve a one-way door, so I recorded nothing. The design is still open: "
+    "an approver can answer `yes`. `GRILL_APPROVERS` lists who they are."
+)
 TURN_FAILED_MESSAGE = "Sorry — I hit an error running that turn. Mention me again to retry."
 
 
@@ -71,11 +76,7 @@ def on_bot_mentioned(
     if session is None:
         slack.post_message(client, mention.channel, OUT_OF_SESSION_MESSAGE, reply_ts)
         return
-    claude_session = session.claude_session
-    if claude_session is None:
-        _start_grilling(client, github_token, sessions, session, mention)
-    else:
-        _resume_grilling(client, session, claude_session, mention)
+    _start_or_resume_grilling(client, github_token, sessions, session, mention)
 
 
 def _start_grilling(
@@ -90,29 +91,74 @@ def _start_grilling(
 
     def run(on_chunk: claude.OnChunk) -> None:
         opened = claude.start_session(_seed(issue), session.workdir, on_chunk)
-        _replace(sessions, session, replace(session, claude_session=opened.session))
+        started = replace(session, claude_session=opened.session)
+        _replace(sessions, started)
+        _ask_for_approval(sessions, started, opened.reply, on_chunk)
 
     _stream_turn(client, mention, session, run)
 
 
-def _resume_grilling(
+def _start_or_resume_grilling(
     client: WebClient,
+    github_token: str,
+    sessions: list[GrillingSession],
     session: GrillingSession,
-    claude_session: ClaudeSession,
     mention: Mention,
 ) -> None:
-    """Later mention: resume with the human's answer, or nudge if it was just the bot's name."""
+    claude_session = session.claude_session
+    if claude_session is None:
+        _start_grilling(client, github_token, sessions, session, mention)
+        return
     reply_ts = mention.thread_ts or ThreadTs(mention.message_ts)
     try:
         answer = GrillingAnswer(slack.strip_mentions(mention.text))
     except EmptyAnswerError:
         slack.post_message(client, mention.channel, NUDGE_MESSAGE, reply_ts)
         return
+    proposed = session.proposed_design
+    says_yes = proposed is not None and one_way_doors.is_yes(answer.text)
+    if says_yes and mention.user not in session.approvers:
+        slack.post_message(client, mention.channel, NOT_AN_APPROVER_MESSAGE, reply_ts)
+        return
 
     def run(on_chunk: claude.OnChunk) -> None:
-        claude.resume_session(claude_session.id, answer, session.workdir, on_chunk)
+        current, prompt = session, answer
+        if proposed is not None and says_yes:
+            _record_approval(github_token, session.issue, proposed, mention)
+            on_chunk(f"✅ Recorded **{proposed.door}** as approved in {session.issue.label}.")
+            prompt = _with_note(answer, one_way_doors.approved_note(proposed))
+        elif proposed is not None:
+            current = replace(session, proposed_design=None)
+            _replace(sessions, current)
+            prompt = _with_note(answer, one_way_doors.not_approved_note(proposed))
+        reply = claude.resume_session(claude_session.id, prompt, session.workdir, on_chunk)
+        _ask_for_approval(sessions, current, reply, on_chunk)
 
     _stream_turn(client, mention, session, run)
+
+
+def _record_approval(
+    github_token: str, ref: IssueRef, approved: ProposedDesign, mention: Mention
+) -> None:
+    issue = github.fetch_issue(github_token, ref.repo, ref.number)
+    body = one_way_doors.with_approval(issue.body, approved, by=mention.user, on=mention.sent_on)
+    github.update_issue_body(github_token, ref.repo, ref.number, body)
+
+
+def _with_note(answer: GrillingAnswer, note: str) -> GrillingAnswer:
+    return GrillingAnswer(f"{answer.text}\n\n{note}")
+
+
+def _ask_for_approval(
+    sessions: list[GrillingSession],
+    session: GrillingSession,
+    reply: str,
+    on_chunk: claude.OnChunk,
+) -> None:
+    proposed = one_way_doors.proposed_design(reply)
+    _replace(sessions, replace(session, proposed_design=proposed))
+    if proposed is not None:
+        on_chunk(one_way_doors.approval_question(proposed))
 
 
 def _stream_turn(
@@ -175,6 +221,7 @@ def _seed(issue: Issue) -> str:
     """The first turn's prompt: run the /grilling skill against the issue it opened for."""
     return (
         "Use the /grilling skill to grill this GitHub issue into a spec.\n\n"
+        f"{one_way_doors.INSTRUCTIONS}\n\n"
         f"# {issue.title}\n\n{issue.body}"
     )
 
@@ -225,6 +272,7 @@ def _swap_reaction(
     slack.add_reaction(client, channel, timestamp, new)
 
 
-def _replace(sessions: list[GrillingSession], old: GrillingSession, new: GrillingSession) -> None:
-    """Swaps `old` for `new` in the registry in place (the session is frozen, so we replace it)."""
-    sessions[sessions.index(old)] = new
+def _replace(sessions: list[GrillingSession], new: GrillingSession) -> None:
+    """Swaps the thread's session for `new` in the registry in place (the session is frozen)."""
+    threads = [session.slack_thread for session in sessions]
+    sessions[threads.index(new.slack_thread)] = new

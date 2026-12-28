@@ -100,6 +100,7 @@ def open_grilling_session(
         issue=issue,
         claude_session=None,
         workdir=workdir,
+        approvers=config.approvers,
     )
     sessions.append(session)
     try:

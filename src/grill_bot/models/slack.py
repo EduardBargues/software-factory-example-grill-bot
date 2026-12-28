@@ -1,6 +1,7 @@
 """Slack-language models — the messages, mentions, and reactions the bot reads and writes."""
 
 from dataclasses import dataclass
+from datetime import UTC, date, datetime
 from enum import StrEnum
 from typing import NewType
 
@@ -66,3 +67,7 @@ class Mention:
     text: str
     user: UserId
     team: TeamId
+
+    @property
+    def sent_on(self) -> date:
+        return datetime.fromtimestamp(float(self.message_ts), UTC).date()

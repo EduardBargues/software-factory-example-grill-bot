@@ -6,7 +6,8 @@ from signal import SIGKILL
 from subprocess import TimeoutExpired
 from typing import Self
 
-from github import GithubException, UnknownObjectException
+from github import BadCredentialsException, GithubException, UnknownObjectException
+from github.Auth import Token
 from requests.exceptions import RetryError
 from slack_sdk.errors import SlackApiError
 
@@ -46,6 +47,7 @@ class FakeIssue:
     labels: list[FakeLabel]
     refused_additions: set[str] = field(default_factory=set)
     refused_removals: set[str] = field(default_factory=set)
+    refuses_edits: bool = False
 
     def label_names(self) -> list[str]:
         return [label.name for label in self.labels]
@@ -62,6 +64,11 @@ class FakeIssue:
             raise _forbidden()
         if name not in self.label_names():
             self.labels.append(FakeLabel(name))
+
+    def edit(self, *, body: str) -> None:
+        if self.refuses_edits:
+            raise _forbidden()
+        self.body = body
 
 
 @dataclass
@@ -84,8 +91,17 @@ class FakeRepo:
 
 
 class FakeGitHub:
-    def __init__(self) -> None:
+    def __init__(self, token: str) -> None:
         self.repos: dict[str, FakeRepo] = {}
+        self._token = token
+
+    def connect(self, *, auth: Token | None = None) -> Self:
+        if auth is None or auth.token != self._token:
+            raise BadCredentialsException(401, {"message": "Bad credentials"})
+        return self
+
+    def close(self) -> None:
+        pass
 
     def get_repo(self, name: str) -> FakeRepo:
         if name not in self.repos:
@@ -234,3 +250,27 @@ class FakeReactions:
         if name not in reactions:
             raise _slack_error("no_reaction")
         reactions.remove(name)
+
+
+class FakeStreams:
+    def __init__(self, ts: str) -> None:
+        self._first_ts = ts
+        self._started = 0
+        self._open: set[tuple[str, str]] = set()
+
+    def start(self, *, channel: str, **_kwargs: object) -> dict[str, str]:
+        ts = f"{self._first_ts}.{self._started}" if self._started else self._first_ts
+        self._started += 1
+        self._open.add((channel, ts))
+        return {"ts": ts}
+
+    def append(self, *, channel: str, ts: str, **_kwargs: object) -> None:
+        self._require_open(channel, ts)
+
+    def stop(self, *, channel: str, ts: str) -> None:
+        self._require_open(channel, ts)
+        self._open.remove((channel, ts))
+
+    def _require_open(self, channel: str, ts: str) -> None:
+        if (channel, ts) not in self._open:
+            raise _slack_error("message_not_in_streaming_state")

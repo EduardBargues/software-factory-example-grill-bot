@@ -158,7 +158,7 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=6
+TOTAL_STAGES=7
 
 banner "Set up the Slack app for the grill-bot"
 
@@ -214,14 +214,20 @@ step "In Slack, create or open a channel (e.g. #grill-test)."
 step "Invite the bot: type  /invite @grill-bot  in that channel."
 pause "Bot invited? Press Enter."
 
-stage "GitHub token for reading issues"
-say "The bot reads the grilling issue (title + body) via the GitHub API."
+stage "GitHub token for issues"
+say "The bot reads the grilling issue, swaps its labels and records approved designs in it."
 open_url "https://github.com/settings/personal-access-tokens/new"
 step "Create a fine-grained token scoped to the grill-bot repo."
-step "Repository permissions: Issues -> Read-only (Metadata read is automatic)."
+step "Repository permissions: Issues -> Read and write (Metadata read is automatic)."
 step "Copy the token -- it starts with 'github_pat_'."
 ask_secret GITHUB_TOKEN "Paste the GitHub token (github_pat_...):"
 write_env GITHUB_TOKEN "$GITHUB_TOKEN"
+
+stage "Who can approve a one-way door (GRILL_APPROVERS)"
+say "Only these people can approve a one-way door. Left empty, nobody can."
+step "In Slack, open your profile -> the three dots -> 'Copy member ID' (it starts with 'U')."
+ask GRILL_APPROVERS "Slack member IDs, separated by commas:"
+write_env GRILL_APPROVERS "$GRILL_APPROVERS"
 
 stage "Run it"
 say "Start the bot -- it connects over Socket Mode and listens for @mentions:"
