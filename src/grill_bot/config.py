@@ -1,11 +1,12 @@
 """Runtime configuration for the grilling bot — read once from the environment at startup."""
 
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from grill_bot.models.git import CloneUrl
 from grill_bot.models.github import RepoName
-from grill_bot.models.slack import ChannelId
+from grill_bot.models.slack import ChannelId, UserId
 
 
 @dataclass(frozen=True)
@@ -16,7 +17,10 @@ class GrillConfig:
     default_channel: ChannelId
     workdir_base: Path
     hub_url: CloneUrl
+    approvers: frozenset[UserId] = frozenset()
 
+
+_SLACK_USER_ID_RE = re.compile(r"[UW][A-Z0-9_]+")
 
 DEFAULT_GRILL_REPOS = "EduardBargues/software-factory-example-grill-bot"
 DEFAULT_GRILL_HUB_REPO = "EduardBargues/software-factory-example-home-repo"
@@ -42,3 +46,11 @@ def parse_hub_repo(raw: str | None) -> CloneUrl:
     text = DEFAULT_GRILL_HUB_REPO if raw is None else raw
     _require_owner_repo(text, "GRILL_HUB_REPO")
     return CloneUrl(f"https://github.com/{text}.git")
+
+
+def parse_approvers(raw: str | None) -> frozenset[UserId]:
+    user_ids = [user_id.strip() for user_id in (raw or "").split(",") if user_id.strip()]
+    for user_id in user_ids:
+        if not _SLACK_USER_ID_RE.fullmatch(user_id):
+            raise ValueError(f"GRILL_APPROVERS must list Slack user ids (U...), got: {user_id!r}")
+    return frozenset(UserId(user_id) for user_id in user_ids)

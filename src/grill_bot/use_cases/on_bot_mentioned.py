@@ -51,6 +51,10 @@ NUDGE_MESSAGE = (
     "Looks like that message was just my name. Mention me again with your answer "
     "and I'll pick it up."
 )
+NOT_AN_APPROVER_MESSAGE = (
+    "Only an approver can approve a one-way door, so I recorded nothing. The design is still open: "
+    "an approver can answer `yes`. `GRILL_APPROVERS` lists who they are."
+)
 TURN_FAILED_MESSAGE = "Sorry — I hit an error running that turn. Mention me again to retry."
 
 
@@ -111,11 +115,15 @@ def _grill(
     except EmptyAnswerError:
         slack.post_message(client, mention.channel, NUDGE_MESSAGE, reply_ts)
         return
+    proposed = session.proposed_design
+    says_yes = proposed is not None and one_way_doors.is_yes(answer.text)
+    if says_yes and mention.user not in session.approvers:
+        slack.post_message(client, mention.channel, NOT_AN_APPROVER_MESSAGE, reply_ts)
+        return
 
     def run(on_chunk: claude.OnChunk) -> None:
         current, prompt = session, answer
-        proposed = session.proposed_design
-        if proposed is not None and one_way_doors.is_yes(answer.text):
+        if proposed is not None and says_yes:
             _record_approval(github_token, session.issue, proposed, mention)
             on_chunk(f"✅ Recorded **{proposed.door}** as approved in {session.issue.label}.")
             prompt = _with_note(answer, one_way_doors.approved_note(proposed))

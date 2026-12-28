@@ -21,7 +21,7 @@ from dotenv import load_dotenv
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
 
-from grill_bot.config import GrillConfig, parse_grill_repos, parse_hub_repo
+from grill_bot.config import GrillConfig, parse_approvers, parse_grill_repos, parse_hub_repo
 from grill_bot.models.domain import GrillingSession
 from grill_bot.models.github import IssueRef
 from grill_bot.models.slack import ChannelId
@@ -42,6 +42,7 @@ def main() -> None:
             os.environ.get("GRILL_WORKDIR", str(Path.home() / ".grill-bot" / "sessions"))
         ),
         hub_url=parse_hub_repo(os.environ.get("GRILL_HUB_REPO")),
+        approvers=parse_approvers(os.environ.get("GRILL_APPROVERS")),
     )
 
     sessions: list[GrillingSession] = []  # populated per session by the opener

@@ -1,10 +1,18 @@
+from pathlib import Path
 from textwrap import dedent
 
 import pytest
 
+from grill_bot.config import GrillConfig, parse_approvers
 from grill_bot.models.github import IssueNumber, IssueRef, Label, RepoName
-from grill_bot.use_cases.on_bot_mentioned import TURN_FAILED_MESSAGE, on_bot_mentioned
-from tests.dsl import CHANNEL, GITHUB_TOKEN, Scenario, given
+from grill_bot.models.slack import ChannelId
+from grill_bot.use_cases.on_bot_mentioned import (
+    NOT_AN_APPROVER_MESSAGE,
+    TURN_FAILED_MESSAGE,
+    on_bot_mentioned,
+)
+from grill_bot.use_cases.open_grilling_session import open_grilling_session
+from tests.dsl import CHANNEL, GITHUB_TOKEN, HUB_URL, OPENER_TS, Scenario, given
 
 THREAD_TS = "123.456"
 ISSUE = IssueRef(repo=RepoName("owner/repo"), number=IssueNumber(42))
@@ -39,20 +47,27 @@ RECORD = (
 )
 
 
-def start(scenario: Scenario, *, body: str = ISSUE_BODY) -> None:
-    given.a_pending_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE)
+def start(scenario: Scenario, *, body: str = ISSUE_BODY, approvers: str = "U_ADA") -> None:
+    given.a_pending_grilling_session(
+        scenario, in_thread=THREAD_TS, issue=ISSUE, approvers=parse_approvers(approvers)
+    )
     scenario.github.add_issue(ISSUE, label=Label.ACTIVE, body=body)
 
 
 def mention(
-    scenario: Scenario, answer: str, *, claude_replies: str = "Next question?", by: str = "U_ADA"
+    scenario: Scenario,
+    answer: str,
+    *,
+    claude_replies: str = "Next question?",
+    by: str = "U_ADA",
+    thread: str = THREAD_TS,
 ) -> str:
     given.claude_will_reply(scenario, claude_replies)
     scenario.client.chat_appendStream.reset_mock()
     turn = scenario.claude_popen.call_count
     event = {
         "channel": CHANNEL,
-        "thread_ts": THREAD_TS,
+        "thread_ts": thread,
         "ts": f"{LAST_SECOND_OF_2026_12_28_UTC}.{turn:06d}",
         "text": f"<@UBOT123> {answer}",
         "user": by,
@@ -108,7 +123,7 @@ def test_a_heading_with_no_design_under_it_asks_for_no_approval(scenario: Scenar
 
 def test_a_yes_records_the_design_as_approved_in_the_issue(scenario: Scenario) -> None:
     start(scenario)
-    mention(scenario, "let's start", claude_replies=SHOWN)
+    mention(scenario, "let's start", claude_replies=SHOWN, by="U_BOB")
     streamed = mention(scenario, "yes", claude_replies="Next question?")
     assert issue_body(scenario) == f"{ISSUE_BODY}\n\n{RECORD}"
     assert "Recorded" in streamed
@@ -217,3 +232,47 @@ def test_a_failed_update_leaves_no_older_design_to_approve(scenario: Scenario) -
     scenario.claude_proc.wait.return_value = 0
     mention(scenario, "yes")
     assert issue_body(scenario) == ISSUE_BODY
+
+
+@pytest.mark.parametrize("approvers", ["U_ADA, U_CLEO", ""])
+def test_only_an_approver_can_approve(scenario: Scenario, approvers: str) -> None:
+    start(scenario, approvers=approvers)
+    mention(scenario, "let's start", claude_replies=SHOWN)
+    assert mention(scenario, "yes", by="U_BOB") == ""
+    assert issue_body(scenario) == ISSUE_BODY
+    assert scenario.messages.posted == [NOT_AN_APPROVER_MESSAGE]
+
+
+def test_a_yes_from_somebody_else_leaves_the_design_open(scenario: Scenario) -> None:
+    start(scenario, approvers="U_ADA,U_CLEO")
+    mention(scenario, "let's start", claude_replies=SHOWN)
+    mention(scenario, "yes", by="U_BOB")
+    mention(scenario, "yes", by="U_CLEO")
+    assert "by Slack user `U_CLEO`" in issue_body(scenario)
+
+
+def test_the_configured_approvers_can_approve_in_an_opened_session(
+    scenario: Scenario, tmp_path: Path
+) -> None:
+    given.an_escalation_to_open(scenario, issue=ISSUE, titled="Close sessions", body=ISSUE_BODY)
+    config = GrillConfig(
+        default_channel=ChannelId(CHANNEL),
+        workdir_base=tmp_path,
+        hub_url=HUB_URL,
+        approvers=parse_approvers("U_ADA"),
+    )
+    open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, ISSUE, config)
+    mention(scenario, "let's start", claude_replies=SHOWN, thread=OPENER_TS)
+    mention(scenario, "yes", thread=OPENER_TS)
+    assert RECORD in issue_body(scenario)
+
+
+@pytest.mark.parametrize("raw", [None, "", " , "])
+def test_without_configured_approvers_nobody_can_approve(raw: str | None) -> None:
+    assert parse_approvers(raw) == frozenset()
+
+
+@pytest.mark.parametrize("raw", ["@ada", "ada@example.com", "U_ADA,bob"])
+def test_an_approver_that_is_not_a_slack_user_id_stops_the_bot(raw: str) -> None:
+    with pytest.raises(ValueError, match="GRILL_APPROVERS"):
+        parse_approvers(raw)

@@ -19,6 +19,7 @@ from grill_bot.models.slack import (
     Reaction,
     SlackThread,
     ThreadTs,
+    UserId,
 )
 from grill_bot.use_cases.on_bot_mentioned import (
     NUDGE_MESSAGE,
@@ -158,7 +159,12 @@ class _Given:
         )
 
     def a_pending_grilling_session(
-        self, scenario: Scenario, *, in_thread: str, issue: IssueRef
+        self,
+        scenario: Scenario,
+        *,
+        in_thread: str,
+        issue: IssueRef,
+        approvers: frozenset[UserId] = frozenset(),
     ) -> None:
         scenario.github.add_issue(issue, label=Label.ACTIVE)
         scenario.sessions.append(
@@ -167,6 +173,7 @@ class _Given:
                 issue=issue,
                 claude_session=None,
                 workdir=scenario.workdir_base / in_thread,
+                approvers=approvers,
             )
         )
 
