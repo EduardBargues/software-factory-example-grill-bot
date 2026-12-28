@@ -155,3 +155,24 @@ def test_when_an_escalation_refused_by_slack_is_polled_again(
     then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 7)])
     then.the_failures_logged_were(scenario, "channel_not_found")
     then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#7")
+
+
+def test_polling_repeats_every_minute(scenario: Scenario, tmp_path: Path) -> None:
+    given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7]})
+    waits: list[float] = []
+
+    def wait(seconds: float) -> None:
+        waits.append(seconds)
+        then.the_grilling_sessions_opened_were(
+            scenario, for_issues=[_ref(PYTHON_REPO, 7), _ref(PYTHON_REPO, 8)][: len(waits)]
+        )
+        if len(waits) == 2:
+            raise KeyboardInterrupt
+        given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [8]})
+
+    scenario.mocker.patch("time.sleep", side_effect=wait)
+    with pytest.raises(KeyboardInterrupt):
+        when.the_bot_keeps_polling_for_escalations(
+            scenario, repos=[PYTHON_REPO], workdir_base=tmp_path
+        )
+    assert waits == [60, 60]

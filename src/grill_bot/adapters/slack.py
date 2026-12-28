@@ -5,6 +5,7 @@ functions take a `WebClient` plus Slack-language identifiers and return them —
 """
 
 import re
+from collections.abc import Mapping
 
 from slack_sdk import WebClient
 from slack_sdk.web import SlackResponse
@@ -15,6 +16,7 @@ from grill_bot.models.slack import (
     MarkdownKind,
     MarkdownPart,
     MarkdownText,
+    Mention,
     MessageTs,
     Reaction,
     StreamHandle,
@@ -30,6 +32,18 @@ _MARKDOWN_RE = re.compile(
     r"|<https?://[^>\n]*>)"
     r"|(?P<span>(?<!`)(?P<tick>`+)(?!`)(?P<code>[^\n]*?)(?<!`)(?P=tick)(?!`))"
 )
+
+
+def parse_mention(event: Mapping[str, object], context: Mapping[str, object]) -> Mention:
+    raw_thread_ts = event.get("thread_ts")
+    return Mention(
+        channel=ChannelId(str(event.get("channel") or "")),
+        thread_ts=ThreadTs(str(raw_thread_ts)) if raw_thread_ts else None,
+        message_ts=MessageTs(str(event.get("ts") or "")),
+        text=str(event.get("text") or ""),
+        user=UserId(str(event.get("user") or "")),
+        team=TeamId(str(context.get("team_id") or event.get("team") or "")),
+    )
 
 
 def strip_mentions(text: str) -> str:

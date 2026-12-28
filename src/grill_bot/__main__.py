@@ -1,58 +1,33 @@
 """Entry point — runs the Slack Socket Mode connection and the escalation poll loop.
 
-On an @mention, it pulls the primitives off the event and calls `on_bot_mentioned`. Bolt acks
-the Events-API envelope immediately and runs this listener on its background thread pool
+On an @mention, it hands the raw event to `on_bot_mentioned`. Bolt acks the Events-API envelope
+immediately and runs this listener on its background thread pool
 (`process_before_response=False`, the default), so the multi-second turn never delays the ack or
 blocks other events — Slack does not retry. (De-duping retried deliveries is #18.)
 
-Alongside Socket Mode, a background daemon thread polls the child repos every
-`POLL_INTERVAL_SECONDS` for escalations (via `poll_for_escalations`) and opens a grilling session
-for each (via `open_grilling_session`). The poll thread and the @mention listener both touch
+Alongside Socket Mode, a background daemon thread polls the child repos for escalations (via
+`keep_polling_for_escalations`) and opens a grilling session for each (via
+`open_grilling_session`). The poll thread and the @mention listener both touch
 `sessions` now that the opener writes it, so a per-thread lock is still owed (#18). In a container
 there is no `.env`, so `load_dotenv` is a no-op and injected env vars win.
 """
 
-import logging
 import os
 import threading
-import time
 from pathlib import Path
 from typing import Any
 
 from dotenv import load_dotenv
 from slack_bolt import App
 from slack_bolt.adapter.socket_mode import SocketModeHandler
-from slack_sdk import WebClient
 
 from grill_bot.config import GrillConfig, parse_grill_repos, parse_hub_repo
 from grill_bot.models.domain import GrillingSession
-from grill_bot.models.github import RepoName
-from grill_bot.models.slack import ChannelId, Mention, MessageTs, TeamId, ThreadTs, UserId
+from grill_bot.models.github import IssueRef
+from grill_bot.models.slack import ChannelId
 from grill_bot.use_cases.on_bot_mentioned import on_bot_mentioned
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
-from grill_bot.use_cases.poll_for_escalations import poll_for_escalations
-
-logger = logging.getLogger(__name__)
-
-POLL_INTERVAL_SECONDS = 60
-
-
-def _poll_for_escalations(
-    client: WebClient,
-    github_token: str,
-    repos: list[RepoName],
-    sessions: list[GrillingSession],
-    config: GrillConfig,
-) -> None:
-    """The poll loop (I/O wiring): every POLL_INTERVAL_SECONDS, detect escalations and open a
-    grilling session for each. Runs on a daemon thread alongside Socket Mode."""
-    while True:
-        poll_for_escalations(
-            github_token,
-            repos,
-            lambda issue: open_grilling_session(client, github_token, sessions, issue, config),
-        )
-        time.sleep(POLL_INTERVAL_SECONDS)
+from grill_bot.use_cases.poll_for_escalations import keep_polling_for_escalations
 
 
 def main() -> None:
@@ -74,20 +49,14 @@ def main() -> None:
 
     @app.event("app_mention")
     def handle_mention(event: dict[str, Any], context: dict[str, Any]) -> None:
-        raw_thread_ts = event.get("thread_ts")
-        mention = Mention(
-            channel=ChannelId(str(event.get("channel") or "")),
-            thread_ts=ThreadTs(str(raw_thread_ts)) if raw_thread_ts else None,
-            message_ts=MessageTs(str(event.get("ts") or "")),
-            text=str(event.get("text") or ""),
-            user=UserId(str(event.get("user") or "")),
-            team=TeamId(str(context.get("team_id") or event.get("team") or "")),
-        )
-        on_bot_mentioned(app.client, github_token, sessions, mention)
+        on_bot_mentioned(app.client, github_token, sessions, event, context)
+
+    def open_session(issue: IssueRef) -> None:
+        open_grilling_session(app.client, github_token, sessions, issue, config)
 
     threading.Thread(
-        target=_poll_for_escalations,
-        args=(app.client, github_token, repos, sessions, config),
+        target=keep_polling_for_escalations,
+        args=(github_token, repos, open_session),
         name="grill-poll",
         daemon=True,
     ).start()

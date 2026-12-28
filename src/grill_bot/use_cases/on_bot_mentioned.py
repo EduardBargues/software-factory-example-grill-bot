@@ -7,7 +7,7 @@ addressed to the human who mentioned the bot, so the questions land as Claude as
 """
 
 import logging
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from contextlib import suppress
 from dataclasses import replace
 from pathlib import Path
@@ -57,13 +57,15 @@ def on_bot_mentioned(
     client: WebClient,
     github_token: str,
     sessions: list[GrillingSession],
-    mention: Mention,
+    event: Mapping[str, object],
+    context: Mapping[str, object],
 ) -> None:
     """Starts or resumes the mentioned thread's grilling; replies inline if there's no session.
 
     The first mention in a session starts the grilling (seeded by the issue); later mentions resume
     it with the human's answer. Out of a session gets a short inline reply instead of a turn.
     """
+    mention = slack.parse_mention(event, context)
     reply_ts = mention.thread_ts or ThreadTs(mention.message_ts)
     session = _session_for(sessions, mention.thread_ts)
     if session is None:
