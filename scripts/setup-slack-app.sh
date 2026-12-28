@@ -158,7 +158,7 @@ finish() {
 
 run_wizard() {
 
-TOTAL_STAGES=6
+TOTAL_STAGES=7
 
 banner "Set up the Slack app for the grill-bot"
 
