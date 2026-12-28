@@ -76,7 +76,7 @@ def on_bot_mentioned(
     if session is None:
         slack.post_message(client, mention.channel, OUT_OF_SESSION_MESSAGE, reply_ts)
         return
-    _grill(client, github_token, sessions, session, mention)
+    _start_or_resume_grilling(client, github_token, sessions, session, mention)
 
 
 def _start_grilling(
@@ -92,13 +92,13 @@ def _start_grilling(
     def run(on_chunk: claude.OnChunk) -> None:
         opened = claude.start_session(_seed(issue), session.workdir, on_chunk)
         started = replace(session, claude_session=opened.session)
-        _replace(sessions, session, started)
+        _replace(sessions, started)
         _ask_for_approval(sessions, started, opened.reply, on_chunk)
 
     _stream_turn(client, mention, session, run)
 
 
-def _grill(
+def _start_or_resume_grilling(
     client: WebClient,
     github_token: str,
     sessions: list[GrillingSession],
@@ -129,7 +129,7 @@ def _grill(
             prompt = _with_note(answer, one_way_doors.approved_note(proposed))
         elif proposed is not None:
             current = replace(session, proposed_design=None)
-            _replace(sessions, session, current)
+            _replace(sessions, current)
             prompt = _with_note(answer, one_way_doors.not_approved_note(proposed))
         reply = claude.resume_session(claude_session.id, prompt, session.workdir, on_chunk)
         _ask_for_approval(sessions, current, reply, on_chunk)
@@ -156,9 +156,9 @@ def _ask_for_approval(
     on_chunk: claude.OnChunk,
 ) -> None:
     proposed = one_way_doors.proposed_design(reply)
+    _replace(sessions, replace(session, proposed_design=proposed))
     if proposed is not None:
         on_chunk(one_way_doors.approval_question(proposed))
-    _replace(sessions, session, replace(session, proposed_design=proposed))
 
 
 def _stream_turn(
@@ -272,6 +272,7 @@ def _swap_reaction(
     slack.add_reaction(client, channel, timestamp, new)
 
 
-def _replace(sessions: list[GrillingSession], old: GrillingSession, new: GrillingSession) -> None:
-    """Swaps `old` for `new` in the registry in place (the session is frozen, so we replace it)."""
-    sessions[sessions.index(old)] = new
+def _replace(sessions: list[GrillingSession], new: GrillingSession) -> None:
+    """Swaps the thread's session for `new` in the registry in place (the session is frozen)."""
+    threads = [session.slack_thread for session in sessions]
+    sessions[threads.index(new.slack_thread)] = new

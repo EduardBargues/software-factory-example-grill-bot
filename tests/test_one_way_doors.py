@@ -1,3 +1,4 @@
+from collections.abc import Iterator
 from pathlib import Path
 from textwrap import dedent
 from time import monotonic
@@ -65,6 +66,13 @@ def mention(
 ) -> str:
     given.claude_will_reply(scenario, claude_replies)
     scenario.client.chat_appendStream.reset_mock()
+    say(scenario, answer, by=by, thread=thread)
+    return "".join(
+        call.kwargs["markdown_text"] for call in scenario.client.chat_appendStream.call_args_list
+    )
+
+
+def say(scenario: Scenario, answer: str, *, by: str = "U_ADA", thread: str = THREAD_TS) -> None:
     turn = scenario.claude_popen.call_count
     event = {
         "channel": CHANNEL,
@@ -75,9 +83,6 @@ def mention(
     }
     on_bot_mentioned(
         scenario.client, GITHUB_TOKEN, scenario.sessions, event, {"team_id": "T_WORKSPACE"}
-    )
-    return "".join(
-        call.kwargs["markdown_text"] for call in scenario.client.chat_appendStream.call_args_list
     )
 
 
@@ -296,3 +301,21 @@ def test_a_broken_record_does_not_hang_the_bot(scenario: Scenario) -> None:
     mention(scenario, "yes")
     assert monotonic() - started < 1
     assert RECORD in issue_body(scenario)
+
+
+def test_the_last_design_asked_about_is_the_one_a_yes_approves(scenario: Scenario) -> None:
+    first = SHOWN.replace("Which grilling to end", "The first idea")
+    start(scenario)
+    mention(scenario, "let's start")
+    given.claude_will_reply(scenario, SHOWN)
+    slow_reply = scenario.claude_proc.stdout
+
+    def overtaken() -> Iterator[str]:
+        mention(scenario, "quick", claude_replies=first)
+        yield from slow_reply
+
+    scenario.claude_proc.stdout = overtaken()
+    say(scenario, "slow")
+    mention(scenario, "yes")
+    assert RECORD in issue_body(scenario)
+    assert TURN_FAILED_MESSAGE not in scenario.messages.posted
