@@ -1,5 +1,6 @@
 import json
 import re
+from collections.abc import Callable
 from pathlib import Path
 from subprocess import CalledProcessError, TimeoutExpired
 
@@ -26,7 +27,10 @@ from grill_bot.use_cases.on_bot_mentioned import (
     on_bot_mentioned,
 )
 from grill_bot.use_cases.open_grilling_session import open_grilling_session
-from grill_bot.use_cases.poll_for_escalations import poll_for_escalations
+from grill_bot.use_cases.poll_for_escalations import (
+    keep_polling_for_escalations,
+    poll_for_escalations,
+)
 from tests.fakes import (
     FakeFullDisk,
     FakeGit,
@@ -277,14 +281,12 @@ class _When:
     def the_bot_polls_for_escalations(
         self, scenario: Scenario, *, repos: list[RepoName], workdir_base: Path
     ) -> None:
-        config = _grill_config(CHANNEL, workdir_base)
-        poll_for_escalations(
-            GITHUB_TOKEN,
-            repos,
-            lambda issue: open_grilling_session(
-                scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config
-            ),
-        )
+        poll_for_escalations(GITHUB_TOKEN, repos, _session_opener(scenario, workdir_base))
+
+    def the_bot_keeps_polling_for_escalations(
+        self, scenario: Scenario, *, repos: list[RepoName], workdir_base: Path
+    ) -> None:
+        keep_polling_for_escalations(GITHUB_TOKEN, repos, _session_opener(scenario, workdir_base))
 
     def the_default_repos_are_read(self, scenario: Scenario) -> None:
         scenario.default_repos = parse_grill_repos(None)
@@ -311,6 +313,13 @@ class _When:
             open_grilling_session(scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config)
         except (CalledProcessError, TimeoutExpired, GithubException, SlackApiError) as exc:
             scenario.open_error = exc
+
+
+def _session_opener(scenario: Scenario, workdir_base: Path) -> Callable[[IssueRef], None]:
+    config = _grill_config(CHANNEL, workdir_base)
+    return lambda issue: open_grilling_session(
+        scenario.client, GITHUB_TOKEN, scenario.sessions, issue, config
+    )
 
 
 def _grill_config(default_channel: str, workdir_base: Path) -> GrillConfig:

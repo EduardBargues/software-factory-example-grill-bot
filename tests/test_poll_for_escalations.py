@@ -3,8 +3,7 @@ from pathlib import Path
 import pytest
 
 from grill_bot.models.github import IssueNumber, IssueRef, Label, RepoName
-from grill_bot.use_cases.poll_for_escalations import keep_polling_for_escalations
-from tests.dsl import DEFAULT_HUB_URL, GITHUB_TOKEN, Scenario, given, then, when
+from tests.dsl import DEFAULT_HUB_URL, Scenario, given, then, when
 
 PYTHON_REPO = RepoName("owner/python")
 TERRAFORM_REPO = RepoName("owner/terraform")
@@ -158,18 +157,22 @@ def test_when_an_escalation_refused_by_slack_is_polled_again(
     then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#7")
 
 
-def test_polling_repeats_every_minute(scenario: Scenario) -> None:
+def test_polling_repeats_every_minute(scenario: Scenario, tmp_path: Path) -> None:
     given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [7]})
-    opened: list[IssueRef] = []
-    waits: list[tuple[float, list[IssueRef]]] = []
+    waits: list[float] = []
 
     def wait(seconds: float) -> None:
-        waits.append((seconds, list(opened)))
-        if len(waits) == 3:
+        waits.append(seconds)
+        then.the_grilling_sessions_opened_were(
+            scenario, for_issues=[_ref(PYTHON_REPO, 7), _ref(PYTHON_REPO, 8)][: len(waits)]
+        )
+        if len(waits) == 2:
             raise KeyboardInterrupt
+        given.issues_await_grilling(scenario, by_repo={PYTHON_REPO: [8]})
 
     scenario.mocker.patch("time.sleep", side_effect=wait)
     with pytest.raises(KeyboardInterrupt):
-        keep_polling_for_escalations(GITHUB_TOKEN, [PYTHON_REPO], opened.append)
-    issue = _ref(PYTHON_REPO, 7)
-    assert waits == [(60, [issue]), (60, [issue] * 2), (60, [issue] * 3)]
+        when.the_bot_keeps_polling_for_escalations(
+            scenario, repos=[PYTHON_REPO], workdir_base=tmp_path
+        )
+    assert waits == [60, 60]
