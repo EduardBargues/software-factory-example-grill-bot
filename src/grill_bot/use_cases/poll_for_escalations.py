@@ -18,7 +18,7 @@ def poll_for_escalations(
             continue
         for number in numbers:
             issue = IssueRef(repo=repo, number=number)
-            logger.info("opening grilling session for %s", issue.label)
+            logger.info("opening a grilling session for %s", issue.label)
             try:
                 open_session(issue)
             except Exception:
