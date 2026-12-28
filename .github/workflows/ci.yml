@@ -36,8 +36,7 @@ jobs:
       - name: Sync dependencies
         run: uv sync --locked
 
-      # All brakes run in one stage. The coverage-baseline ratchet no-ops here (it guards
-      # on CI=true, which Actions sets), so CI enforces the gates — pytest fail_under
-      # floor + diff-cover patch bar — without ever editing the repo.
+      # All brakes run in one stage, including the coverage gates: pytest fail_under
+      # floor + diff-cover patch bar.
       - name: Run all brakes
         run: uv run pre-commit run --all-files --show-diff-on-failure
