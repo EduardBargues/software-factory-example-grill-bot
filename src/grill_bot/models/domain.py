@@ -6,12 +6,22 @@ session together. Composes `models/{slack,github,claude}`; imports nothing else.
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import NewType
 
 from grill_bot.models.claude import ClaudeSession
 from grill_bot.models.github import IssueRef
 from grill_bot.models.slack import SlackThread
 
 REPO_CLONE_DIR = Path("repo")
+
+DoorName = NewType("DoorName", str)
+DesignText = NewType("DesignText", str)
+
+
+@dataclass(frozen=True)
+class ProposedDesign:
+    door: DoorName
+    design: DesignText
 
 
 @dataclass(frozen=True)
@@ -26,3 +36,4 @@ class GrillingSession:
     issue: IssueRef
     claude_session: ClaudeSession | None
     workdir: Path
+    proposed_design: ProposedDesign | None = None

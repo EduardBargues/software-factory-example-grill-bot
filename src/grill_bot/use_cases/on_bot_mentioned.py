@@ -14,9 +14,10 @@ from pathlib import Path
 
 from slack_sdk import WebClient
 
+from grill_bot import one_way_doors
 from grill_bot.adapters import claude, file_system, github, slack
-from grill_bot.models.claude import ClaudeSession, EmptyAnswerError, GrillingAnswer
-from grill_bot.models.domain import REPO_CLONE_DIR, GrillingSession
+from grill_bot.models.claude import EmptyAnswerError, GrillingAnswer
+from grill_bot.models.domain import REPO_CLONE_DIR, GrillingSession, ProposedDesign
 from grill_bot.models.github import (
     CodeRef,
     Issue,
@@ -71,11 +72,7 @@ def on_bot_mentioned(
     if session is None:
         slack.post_message(client, mention.channel, OUT_OF_SESSION_MESSAGE, reply_ts)
         return
-    claude_session = session.claude_session
-    if claude_session is None:
-        _start_grilling(client, github_token, sessions, session, mention)
-    else:
-        _resume_grilling(client, session, claude_session, mention)
+    _grill(client, github_token, sessions, session, mention)
 
 
 def _start_grilling(
@@ -90,18 +87,24 @@ def _start_grilling(
 
     def run(on_chunk: claude.OnChunk) -> None:
         opened = claude.start_session(_seed(issue), session.workdir, on_chunk)
-        _replace(sessions, session, replace(session, claude_session=opened.session))
+        started = replace(session, claude_session=opened.session)
+        _replace(sessions, session, started)
+        _ask_for_approval(sessions, started, opened.reply, on_chunk)
 
     _stream_turn(client, mention, session, run)
 
 
-def _resume_grilling(
+def _grill(
     client: WebClient,
+    github_token: str,
+    sessions: list[GrillingSession],
     session: GrillingSession,
-    claude_session: ClaudeSession,
     mention: Mention,
 ) -> None:
-    """Later mention: resume with the human's answer, or nudge if it was just the bot's name."""
+    claude_session = session.claude_session
+    if claude_session is None:
+        _start_grilling(client, github_token, sessions, session, mention)
+        return
     reply_ts = mention.thread_ts or ThreadTs(mention.message_ts)
     try:
         answer = GrillingAnswer(slack.strip_mentions(mention.text))
@@ -110,9 +113,44 @@ def _resume_grilling(
         return
 
     def run(on_chunk: claude.OnChunk) -> None:
-        claude.resume_session(claude_session.id, answer, session.workdir, on_chunk)
+        current, prompt = session, answer
+        proposed = session.proposed_design
+        if proposed is not None and one_way_doors.is_yes(answer.text):
+            _record_approval(github_token, session.issue, proposed, mention)
+            on_chunk(f"✅ Recorded **{proposed.door}** as approved in {session.issue.label}.")
+            prompt = _with_note(answer, one_way_doors.approved_note(proposed))
+        elif proposed is not None:
+            current = replace(session, proposed_design=None)
+            _replace(sessions, session, current)
+            prompt = _with_note(answer, one_way_doors.not_approved_note(proposed))
+        reply = claude.resume_session(claude_session.id, prompt, session.workdir, on_chunk)
+        _ask_for_approval(sessions, current, reply, on_chunk)
 
     _stream_turn(client, mention, session, run)
+
+
+def _record_approval(
+    github_token: str, ref: IssueRef, approved: ProposedDesign, mention: Mention
+) -> None:
+    issue = github.fetch_issue(github_token, ref.repo, ref.number)
+    body = one_way_doors.with_approval(issue.body, approved, by=mention.user, on=mention.sent_on)
+    github.update_issue_body(github_token, ref.repo, ref.number, body)
+
+
+def _with_note(answer: GrillingAnswer, note: str) -> GrillingAnswer:
+    return GrillingAnswer(f"{answer.text}\n\n{note}")
+
+
+def _ask_for_approval(
+    sessions: list[GrillingSession],
+    session: GrillingSession,
+    reply: str,
+    on_chunk: claude.OnChunk,
+) -> None:
+    proposed = one_way_doors.proposed_design(reply)
+    if proposed is not None:
+        on_chunk(one_way_doors.approval_question(proposed))
+    _replace(sessions, session, replace(session, proposed_design=proposed))
 
 
 def _stream_turn(
@@ -175,6 +213,7 @@ def _seed(issue: Issue) -> str:
     """The first turn's prompt: run the /grilling skill against the issue it opened for."""
     return (
         "Use the /grilling skill to grill this GitHub issue into a spec.\n\n"
+        f"{one_way_doors.INSTRUCTIONS}\n\n"
         f"# {issue.title}\n\n{issue.body}"
     )
 
