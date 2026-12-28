@@ -65,7 +65,7 @@ def with_approval(body: str, approved: ProposedDesign, by: UserId, on: date) -> 
         rf"{_RECORD_START}\s+{re.escape(heading)}[ \t\r]*\n.*?{_RECORD_END}", re.DOTALL
     )
     if earlier.search(body):
-        return earlier.sub(lambda _: record, body, count=1)
+        return earlier.sub(lambda _: record, body)
     return f"{body}\n\n{record}".strip()
 
 

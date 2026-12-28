@@ -252,7 +252,9 @@ def test_only_an_approver_can_approve(scenario: Scenario, approvers: str) -> Non
     mention(scenario, "let's start", claude_replies=SHOWN)
     assert mention(scenario, "yes", by="U_BOB") == ""
     assert issue_body(scenario) == ISSUE_BODY
-    assert scenario.messages.posted == [NOT_AN_APPROVER_MESSAGE]
+    scenario.client.chat_postMessage.assert_called_once_with(
+        channel=CHANNEL, text=NOT_AN_APPROVER_MESSAGE, thread_ts=THREAD_TS
+    )
 
 
 def test_a_yes_from_somebody_else_leaves_the_design_open(scenario: Scenario) -> None:
