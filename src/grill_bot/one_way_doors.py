@@ -55,17 +55,22 @@ def is_yes(answer: str) -> bool:
 
 
 def with_approval(body: str, approved: ProposedDesign, by: UserId, on: date) -> str:
-    heading = f"## Approved design: {approved.door}"
-    design = approved.design.replace("<!--", "&lt;!--")
+    heading = f"## Approved design: {_with_visible_comments(approved.door)}"
     record = (
         f"{_RECORD_START}\n{heading}\n\n"
         f"**Approved** on {on.isoformat()} by Slack user `{by}`.\n\n"
-        f"{design}\n\n{_RECORD_END}"
+        f"{_with_visible_comments(approved.design)}\n\n{_RECORD_END}"
     )
-    earlier = re.compile(rf"{_RECORD_START}\s+{re.escape(heading)}\s*\n.*?{_RECORD_END}", re.DOTALL)
+    earlier = re.compile(
+        rf"{_RECORD_START}\s+{re.escape(heading)}[ \t\r]*\n.*?{_RECORD_END}", re.DOTALL
+    )
     if earlier.search(body):
         return earlier.sub(lambda _: record, body, count=1)
     return f"{body}\n\n{record}".strip()
+
+
+def _with_visible_comments(text: str) -> str:
+    return text.replace("<!--", "&lt;!--")
 
 
 def approved_note(approved: ProposedDesign) -> str:
