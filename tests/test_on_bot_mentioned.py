@@ -12,6 +12,7 @@ from tests.dsl import GITHUB_TOKEN, SESSION_ID, Scenario, given, then, when
 THREAD_TS = "123.456"
 OTHER_THREAD_TS = "999.999"
 ISSUE_REF = IssueRef(repo=RepoName("owner/repo"), number=IssueNumber(42))
+BARE_EVENT: dict[str, object] = {"channel": "C1", "ts": "7.7"}
 
 
 def test_when_the_first_mention_starts_the_grilling(scenario: Scenario) -> None:
@@ -82,8 +83,7 @@ def _mention(scenario: Scenario, event: dict[str, object], context: dict[str, ob
 
 
 def test_when_a_mention_starts_a_thread(scenario: Scenario) -> None:
-    event: dict[str, object] = {"channel": "C1", "ts": "7.7", "text": "<@UBOT> hi", "user": "U1"}
-    _mention(scenario, event, {"team_id": "T1"})
+    _mention(scenario, {**BARE_EVENT, "text": "<@UBOT> hi", "user": "U1"}, {"team_id": "T1"})
     scenario.client.chat_postMessage.assert_called_once_with(
         channel="C1", text=OUT_OF_SESSION_MESSAGE, thread_ts="7.7"
     )
@@ -91,8 +91,7 @@ def test_when_a_mention_starts_a_thread(scenario: Scenario) -> None:
 
 def test_when_a_mention_has_no_text(scenario: Scenario) -> None:
     given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
-    event: dict[str, object] = {"channel": "C1", "thread_ts": THREAD_TS, "ts": "7.7", "user": "U1"}
-    _mention(scenario, event, {"team_id": "T1"})
+    _mention(scenario, {**BARE_EVENT, "thread_ts": THREAD_TS, "user": "U1"}, {"team_id": "T1"})
     scenario.client.chat_postMessage.assert_called_once_with(
         channel="C1", text=NUDGE_MESSAGE, thread_ts=THREAD_TS
     )
@@ -124,7 +123,7 @@ def test_the_turn_streams_to_whoever_sent_the_mention(
     team: str,
 ) -> None:
     given.a_pending_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
-    message = {"channel": "C1", "thread_ts": THREAD_TS, "ts": "7.7", "text": "<@UBOT> go"}
+    message = {**BARE_EVENT, "thread_ts": THREAD_TS, "text": "<@UBOT> go"}
     _mention(scenario, {**message, **sender}, context)
     scenario.client.chat_startStream.assert_called_once_with(
         channel="C1", thread_ts=THREAD_TS, recipient_user_id=user, recipient_team_id=team
