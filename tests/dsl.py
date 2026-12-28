@@ -15,13 +15,9 @@ from grill_bot.models.git import CloneUrl
 from grill_bot.models.github import IssueNumber, IssueRef, Label, RepoName
 from grill_bot.models.slack import (
     ChannelId,
-    Mention,
-    MessageTs,
     Reaction,
     SlackThread,
-    TeamId,
     ThreadTs,
-    UserId,
 )
 from grill_bot.use_cases.on_bot_mentioned import (
     NUDGE_MESSAGE,
@@ -267,15 +263,16 @@ class _Given:
 class _When:
     def the_bot_is_mentioned(self, scenario: Scenario, *, in_thread: str, with_answer: str) -> None:
         suffix = f" {with_answer}" if with_answer else ""
-        mention = Mention(
-            channel=ChannelId(CHANNEL),
-            thread_ts=ThreadTs(in_thread),
-            message_ts=MessageTs(MESSAGE_TS),
-            text=f"<@{BOT_USER_ID}>{suffix}",
-            user=UserId(USER_ID),
-            team=TeamId(TEAM_ID),
-        )
-        on_bot_mentioned(scenario.client, GITHUB_TOKEN, scenario.sessions, mention)
+        event = {
+            "type": "app_mention",
+            "channel": CHANNEL,
+            "thread_ts": in_thread,
+            "ts": MESSAGE_TS,
+            "text": f"<@{BOT_USER_ID}>{suffix}",
+            "user": USER_ID,
+        }
+        context = {"team_id": TEAM_ID}
+        on_bot_mentioned(scenario.client, GITHUB_TOKEN, scenario.sessions, event, context)
 
     def the_bot_polls_for_escalations(
         self, scenario: Scenario, *, repos: list[RepoName], workdir_base: Path
