@@ -1,6 +1,8 @@
 import json
 
 SESSION_ID = "sess-test-abc"
+CLAUDE_PATH = "/usr/bin/claude"
+GRILLING_MODEL = "claude-opus-5-6"
 
 
 def assistant_event(*content: dict[str, object], parent_tool_use_id: str | None = None) -> str:
@@ -47,3 +49,18 @@ def turn_lines(*events: str, result: str) -> list[str]:
 
 def stream_lines(reply: str) -> list[str]:
     return turn_lines(assistant_event(text_block(reply)), result=reply)
+
+
+def _value_of(command: list[str], flag: str) -> str:
+    assert [arg.split("=")[0] for arg in command].count(flag) == 1
+    return command[command.index(flag) + 1]
+
+
+def assert_headless_turn(command: list[str]) -> None:
+    assert command[0] == CLAUDE_PATH
+    assert "-p" in command
+    assert _value_of(command, "--model") == GRILLING_MODEL
+    assert _value_of(command, "--output-format") == "stream-json"
+    assert "--verbose" in command
+    assert "--allowedTools" in command
+    assert "Edit" not in command

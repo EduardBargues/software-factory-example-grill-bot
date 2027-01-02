@@ -1,4 +1,5 @@
 import errno
+import shutil
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
 from io import BytesIO, StringIO
@@ -159,7 +160,6 @@ class FakeGit:
         self.github = github
         self.hub_url = hub_url
         self.uncloneable: set[CloneUrl] = set()
-        self.read_only: set[CloneUrl] = set()
         self.clone_seconds: dict[CloneUrl, int] = {}
         self.still_running: set[int] = set()
         self._group_leaders: set[int] = set()
@@ -215,9 +215,6 @@ class FakeGit:
             return 128, f"fatal: destination path '{into}' already exists"
         (into / ".git").mkdir(parents=True)
         (into / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
-        if url in self.read_only:
-            (into / ".git" / "HEAD").chmod(0o444)
-            (into / ".git").chmod(0o555)
         if url == self.hub_url:
             skill = into / ".claude" / "skills" / "grilling" / "SKILL.md"
             skill.parent.mkdir(parents=True)
@@ -250,6 +247,18 @@ class FakeFullDisk:
             self.write_text(path, "")
             raise OSError(errno.ENOSPC, "No space left on device")
         return self.write_text(path, data)
+
+
+class FakeBusyDisk:
+    def __init__(self, refusing: str) -> None:
+        self.refusing = refusing
+        self.rmtree = shutil.rmtree
+
+    def remove(self, path: Path, ignore_errors: bool = False) -> None:
+        if path.name != self.refusing:
+            self.rmtree(path, ignore_errors=ignore_errors)
+        elif not ignore_errors:
+            raise OSError(errno.EBUSY, "Device or resource busy", str(path))
 
 
 class FakeReactions:
@@ -331,6 +340,7 @@ class FakeClaudeProcess:
         self.cwd = cwd
         self.killed = False
         self.seconds = claude.seconds
+        self._claude = claude
         self._exit_code = claude.exit_code
         self._lines = claude.stdout
         self._text = text
@@ -353,6 +363,9 @@ class FakeClaudeProcess:
         return -9 if self.killed else self._exit_code
 
     def _output(self) -> Iterator[str | bytes]:
+        for timer in self._claude.timers:
+            if timer.is_due(self.seconds):
+                timer.fire()
         if self.killed:
             return
         for line in self._lines:
@@ -360,18 +373,28 @@ class FakeClaudeProcess:
 
 
 class FakeTimer:
-    def __init__(self, claude: "FakeClaude", interval: float, function: Callable[[], None]) -> None:
-        self._claude = claude
+    def __init__(self, interval: float, function: Callable[[], None]) -> None:
         self.interval = interval
         self.function = function
 
+        self._started = False
+        self._cancelled = False
+
     def start(self) -> None:
-        process = self._claude.turns[-1]
-        if self.interval is not None and process.seconds > self.interval:
-            self.function()
+        if self._started:
+            raise RuntimeError("threads can only be started once")
+        self._started = True
 
     def cancel(self) -> None:
-        pass
+        self._cancelled = True
+
+    def is_due(self, seconds: float) -> bool:
+        live = self._started and not self._cancelled
+        return live and self.interval is not None and seconds > self.interval
+
+    def fire(self) -> None:
+        if callable(self.function):
+            self.function()
 
 
 class FakeClaude:
@@ -383,6 +406,7 @@ class FakeClaude:
         self.exit_code = 0
         self.seconds = 0
         self.turns: list[FakeClaudeProcess] = []
+        self.timers: list[FakeTimer] = []
 
     def which(self, name: str) -> str | None:
         return self.path if self.installed and name == "claude" else None
@@ -397,10 +421,14 @@ class FakeClaude:
         text: bool | None = None,
         cwd: Path | None = None,
     ) -> FakeClaudeProcess:
+        if cwd is not None and not cwd.is_dir():
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory", str(cwd))
         pipes = (stdin == PIPE, stdout == PIPE, stderr == PIPE)
         process = FakeClaudeProcess(self, args, cwd, pipes=pipes, text=bool(text))
         self.turns.append(process)
         return process
 
     def timer(self, interval: float, function: Callable[[], None]) -> FakeTimer:
-        return FakeTimer(self, interval, function)
+        timer = FakeTimer(interval, function)
+        self.timers.append(timer)
+        return timer

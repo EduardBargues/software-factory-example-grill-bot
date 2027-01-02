@@ -178,7 +178,7 @@ def test_when_a_turn_takes_just_under_five_minutes(scenario: Scenario) -> None:
     given.claude_will_take(scenario, seconds=299)
     given.claude_will_reply(scenario, "What problem does this solve?")
     when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
-    then.claude_was_killed(scenario, killed=False)
+    then.claude_finished(scenario)
     then.the_bot_streamed(scenario, "What problem does this solve?")
 
 

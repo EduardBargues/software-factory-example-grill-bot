@@ -223,7 +223,7 @@ def test_when_the_workdir_base_does_not_exist_yet(scenario: Scenario, tmp_path: 
 
 def test_when_the_hub_clone_cannot_be_fully_removed(scenario: Scenario, tmp_path: Path) -> None:
     given.an_escalation_to_open(scenario, issue=ISSUE, titled="Sharpen the spec", body="Please.")
-    given.the_hub_will_clone_read_only(scenario)
+    given.the_hub_clone_will_not_be_removed(scenario)
     when.the_escalation_is_opened(
         scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
     )

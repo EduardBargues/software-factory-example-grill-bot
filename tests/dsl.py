@@ -34,7 +34,9 @@ from grill_bot.use_cases.poll_for_escalations import (
     poll_for_escalations,
 )
 from tests.claude_stream import (
+    CLAUDE_PATH,
     SESSION_ID,
+    assert_headless_turn,
     assistant_event,
     stream_lines,
     text_block,
@@ -43,6 +45,7 @@ from tests.claude_stream import (
     turn_lines,
 )
 from tests.fakes import (
+    FakeBusyDisk,
     FakeClaude,
     FakeFullDisk,
     FakeGit,
@@ -61,8 +64,6 @@ OPENER_TS = "opener.ts.001"
 STREAM_TS = "stream.ts.001"
 USER_ID = "U_HUMAN"
 TEAM_ID = "T_WORKSPACE"
-GRILLING_MODEL = "claude-opus-5-6"
-CLAUDE_PATH = "/usr/bin/claude"
 SUB_AGENT_CALL_ID = "toolu_sub_agent"
 HUB_URL = CloneUrl("https://github.com/owner/hub.git")
 
@@ -106,6 +107,12 @@ class Scenario:
         mocker.patch("grill_bot.adapters.git.killpg", self.git.killpg)
 
 
+def _workdir(scenario: Scenario, thread: str) -> Path:
+    workdir = scenario.workdir_base / thread
+    workdir.mkdir(exist_ok=True)
+    return workdir
+
+
 class _Given:
     def no_special_setup(self, scenario: Scenario) -> None:
         pass
@@ -123,7 +130,7 @@ class _Given:
                 slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
                 issue=issue,
                 claude_session=ClaudeSession(id=SessionId(session_id)),
-                workdir=scenario.workdir_base / in_thread,
+                workdir=_workdir(scenario, in_thread),
             )
         )
 
@@ -141,7 +148,7 @@ class _Given:
                 slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
                 issue=issue,
                 claude_session=None,
-                workdir=scenario.workdir_base / in_thread,
+                workdir=_workdir(scenario, in_thread),
                 approvers=approvers,
             )
         )
@@ -197,8 +204,9 @@ class _Given:
     def slack_will_refuse_to_remove_reactions(self, scenario: Scenario) -> None:
         scenario.reactions.refuses_removals = True
 
-    def the_hub_will_clone_read_only(self, scenario: Scenario) -> None:
-        scenario.git.read_only.add(HUB_URL)
+    def the_hub_clone_will_not_be_removed(self, scenario: Scenario) -> None:
+        disk = FakeBusyDisk(refusing="hub")
+        scenario.mocker.patch("grill_bot.adapters.file_system.shutil.rmtree", disk.remove)
 
     def issues_await_grilling(self, scenario: Scenario, *, by_repo: dict[str, list[int]]) -> None:
         for repo, numbers in by_repo.items():
@@ -326,25 +334,18 @@ def _grill_config(default_channel: str, workdir_base: Path) -> GrillConfig:
     )
 
 
+def _logged_failures(scenario: Scenario) -> list[tuple[str, BaseException | None]]:
+    return [
+        (record.getMessage(), record.exc_info[1])
+        for record in scenario.logs.records
+        if record.exc_info
+    ]
+
+
 def _streamed_text(scenario: Scenario) -> str:
     return "".join(
         call.kwargs["markdown_text"] for call in scenario.client.chat_appendStream.call_args_list
     )
-
-
-def _value_of(command: list[str], flag: str) -> str:
-    assert [arg.split("=")[0] for arg in command].count(flag) == 1
-    return command[command.index(flag) + 1]
-
-
-def _assert_headless_turn(command: list[str]) -> None:
-    assert command[0] == CLAUDE_PATH
-    assert "-p" in command
-    assert _value_of(command, "--model") == GRILLING_MODEL
-    assert _value_of(command, "--output-format") == "stream-json"
-    assert "--verbose" in command
-    assert "--allowedTools" in command
-    assert "Edit" not in command
 
 
 def _clone_command(url: CloneUrl, into: Path) -> list[str]:
@@ -366,7 +367,7 @@ class _Then:
         assert (workdirs[0] / "session.json").is_file()
 
     def the_failures_logged_were(self, scenario: Scenario, *reasons: str) -> None:
-        logged = [str(record.exc_info[1]) for record in scenario.logs.records if record.exc_info]
+        logged = [str(failure) for _, failure in _logged_failures(scenario)]
         assert len(logged) == len(reasons)
         for reason, error in zip(reasons, logged, strict=True):
             assert reason in error
@@ -380,7 +381,7 @@ class _Then:
             assert scenario.github.issue(issue).label_names() == [Label.ACTIVE]
 
     def the_failures_logged_said(self, scenario: Scenario, *messages: str) -> None:
-        logged = [record.getMessage() for record in scenario.logs.records if record.exc_info]
+        logged = [message for message, _ in _logged_failures(scenario)]
         assert logged == list(messages)
 
     def the_bot_logged_opening(self, scenario: Scenario, *, for_issues: list[IssueRef]) -> None:
@@ -392,15 +393,12 @@ class _Then:
         assert logged == [f"opening grilling session for {issue.label}" for issue in for_issues]
 
     def the_turn_failure_logged(self, scenario: Scenario, error: str, *, in_thread: str) -> None:
-        [record] = [record for record in scenario.logs.records if record.exc_info]
-        assert record.getMessage() == f"grilling turn failed for {in_thread}"
-        assert record.exc_info is not None
-        assert str(record.exc_info[1]) == error
+        [(message, failure)] = _logged_failures(scenario)
+        assert message == f"grilling turn failed for {in_thread}"
+        assert str(failure) == error
 
     def claude_failed_saying(self, scenario: Scenario, stderr: str) -> None:
-        [record] = [record for record in scenario.logs.records if record.exc_info]
-        assert record.exc_info is not None
-        failure = record.exc_info[1]
+        [(_, failure)] = _logged_failures(scenario)
         assert isinstance(failure, CalledProcessError)
         assert failure.returncode == 1
         assert failure.cmd == scenario.claude.turns[-1].args
@@ -412,8 +410,11 @@ class _Then:
     def claude_was_asked_ending_with(self, scenario: Scenario, text: str) -> None:
         assert scenario.claude.turns[-1].prompt.endswith(text)
 
-    def claude_was_killed(self, scenario: Scenario, *, killed: bool = True) -> None:
-        assert [turn.killed for turn in scenario.claude.turns] == [killed]
+    def claude_was_killed(self, scenario: Scenario) -> None:
+        assert [turn.killed for turn in scenario.claude.turns] == [True]
+
+    def claude_finished(self, scenario: Scenario) -> None:
+        assert [turn.killed for turn in scenario.claude.turns] == [False]
 
     def nothing_is_still_cloning(self, scenario: Scenario) -> None:
         assert not scenario.git.still_running
@@ -445,7 +446,7 @@ class _Then:
         scenario.client.chat_stopStream.assert_called_once_with(channel=CHANNEL, ts=STREAM_TS)
         [turn] = scenario.claude.turns
         assert turn.args[-2:] == ["--resume", with_session_id]
-        _assert_headless_turn(turn.args)
+        assert_headless_turn(turn.args)
         assert turn.prompt == with_answer
         assert turn.cwd == scenario.workdir_base / in_thread
         scenario.client.reactions_add.assert_any_call(
@@ -507,7 +508,7 @@ class _Then:
         scenario.client.chat_stopStream.assert_called_once_with(channel=CHANNEL, ts=STREAM_TS)
         [turn] = scenario.claude.turns
         assert "--resume" not in turn.args
-        _assert_headless_turn(turn.args)
+        assert_headless_turn(turn.args)
         assert turn.prompt.startswith(
             "Use the /grilling skill to grill this GitHub issue into a spec.\n\n"
         )
