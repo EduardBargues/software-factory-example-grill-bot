@@ -1,0 +1,48 @@
+{
+  "files": {
+    "src/grill_bot/adapters/claude.py": {
+      "caught": 141,
+      "total": 141
+    },
+    "src/grill_bot/adapters/file_system.py": {
+      "caught": 27,
+      "total": 27
+    },
+    "src/grill_bot/adapters/git.py": {
+      "caught": 35,
+      "total": 35
+    },
+    "src/grill_bot/adapters/github.py": {
+      "caught": 99,
+      "total": 99
+    },
+    "src/grill_bot/adapters/slack.py": {
+      "caught": 150,
+      "total": 150
+    },
+    "src/grill_bot/config.py": {
+      "caught": 53,
+      "total": 53
+    },
+    "src/grill_bot/models/claude.py": {
+      "caught": 1,
+      "total": 1
+    },
+    "src/grill_bot/one_way_doors.py": {
+      "caught": 48,
+      "total": 48
+    },
+    "src/grill_bot/use_cases/on_bot_mentioned.py": {
+      "caught": 396,
+      "total": 396
+    },
+    "src/grill_bot/use_cases/open_grilling_session.py": {
+      "caught": 187,
+      "total": 187
+    },
+    "src/grill_bot/use_cases/poll_for_escalations.py": {
+      "caught": 40,
+      "total": 40
+    }
+  }
+}
