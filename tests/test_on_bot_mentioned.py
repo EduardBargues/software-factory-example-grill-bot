@@ -151,8 +151,12 @@ def test_when_a_turn_fails_the_log_keeps_what_claude_said(scenario: Scenario) ->
     then.claude_failed_saying(scenario, "Error: session not found")
 
 
-def test_when_claude_ends_a_turn_without_a_result(scenario: Scenario) -> None:
-    given.a_pending_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+@pytest.mark.parametrize("pending", [True, False])
+def test_when_claude_ends_a_turn_without_a_result(scenario: Scenario, *, pending: bool) -> None:
+    if pending:
+        given.a_pending_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+    else:
+        given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
     given.claude_will_end_without_a_result(scenario)
     when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="let's start")
     then.the_bot_reported_a_failure(scenario, in_thread=THREAD_TS)
