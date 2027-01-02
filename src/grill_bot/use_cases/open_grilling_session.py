@@ -34,14 +34,13 @@ def _resolve_channel(body: str, default: ChannelId) -> ChannelId:
 
 def _session_metadata(session: GrillingSession) -> dict[str, object]:
     """The session's resumable state as a JSON-ready dict (groundwork for recovery, #22)."""
-    claude_id = session.claude_session.id if session.claude_session else None  # pragma: no mutate
     return {
         "slack_thread": {
             "channel": session.slack_thread.channel,
             "thread_ts": session.slack_thread.thread_ts,
         },
         "issue": {"repo": session.issue.repo, "number": session.issue.number},
-        "claude_session": {"id": claude_id},
+        "claude_session": {"id": session.claude_session and session.claude_session.id},
     }
 
 
