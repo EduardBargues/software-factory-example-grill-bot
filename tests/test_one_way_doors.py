@@ -101,10 +101,6 @@ def test_the_owner_sees_the_design_and_is_asked_to_approve_it(scenario: Scenario
     streamed = mention(scenario, "let's start", claude_replies=SHOWN)
     assert DESIGN in streamed
     question = streamed.split(DESIGN)[1]
-    assert "Closing a session" in question
-    assert "`yes`" in question
-    assert "`no`" in question
-    assert "what to change" in question
     assert question == (
         "\n\n❓ Do you approve this design for **Closing a session**? Mention me with just `yes` "
         "to approve it, with `no` to reject it, or with what to change.\n\n"
