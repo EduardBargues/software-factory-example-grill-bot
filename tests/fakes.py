@@ -347,6 +347,7 @@ class FakeClaudeProcess:
         self.args = args
         self.cwd = cwd
         self.killed = False
+        self._exited = False
         self.seconds: float = claude.seconds
         self._claude = claude
         self._exit_code = claude.exit_code
@@ -371,9 +372,11 @@ class FakeClaudeProcess:
             self.stderr = StringIO(error) if self._text else BytesIO(error.encode())
 
     def kill(self) -> None:
-        self.killed = True
+        if not self._exited:
+            self.killed = True
 
     def wait(self) -> int:
+        self._exited = True
         return -9 if self.killed else self._exit_code
 
     def _output(self) -> Iterator[str | bytes]:
