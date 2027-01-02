@@ -22,7 +22,7 @@ class GrillingAnswer:
 
     def __post_init__(self) -> None:
         if not self.text.strip():
-            raise EmptyAnswerError("a grilling answer cannot be blank")
+            raise EmptyAnswerError
 
 
 @dataclass(frozen=True)

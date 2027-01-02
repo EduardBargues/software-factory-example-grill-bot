@@ -45,7 +45,7 @@ def code_url(repo: RepoName, path: RepoPath, line: LineNumber) -> WebUrl:
 
 def parse_references(text: str) -> list[ReferenceText | Reference]:
     tokens: list[ReferenceText | Reference] = []
-    end = 0
+    end = 0  # pragma: no mutate
     for match in _REFERENCE_RE.finditer(text):
         if match["other_url"]:
             continue

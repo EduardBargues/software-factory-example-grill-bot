@@ -30,6 +30,10 @@ def test_when_escalations_span_several_repos(scenario: Scenario, tmp_path: Path)
         for_issues=[_ref(PYTHON_REPO, 9), _ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)],
     )
     then.the_failures_logged_were(scenario)
+    then.the_bot_logged_opening(
+        scenario,
+        for_issues=[_ref(PYTHON_REPO, 9), _ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)],
+    )
 
 
 def test_when_no_issue_awaits_grilling(scenario: Scenario, tmp_path: Path) -> None:
@@ -74,7 +78,15 @@ def test_when_grill_repos_has_bad_format(scenario: Scenario, raw: str) -> None:
 def test_when_grill_repos_is_empty(scenario: Scenario) -> None:
     given.no_special_setup(scenario)
     when.grill_repos_env_is_parsed(scenario, "")
-    then.startup_was_rejected_naming(scenario, "GRILL_REPOS")
+    then.startup_was_rejected_saying(scenario, "GRILL_REPOS must list at least one repo")
+
+
+def test_a_bad_repo_is_named_in_the_rejection(scenario: Scenario) -> None:
+    given.no_special_setup(scenario)
+    when.grill_repos_env_is_parsed(scenario, "not-a-repo")
+    then.startup_was_rejected_saying(scenario, "GRILL_REPOS must be owner/repo, got: 'not-a-repo'")
+    when.hub_repo_env_is_parsed(scenario, "owner/")
+    then.startup_was_rejected_saying(scenario, "GRILL_HUB_REPO must be owner/repo, got: 'owner/'")
 
 
 def test_when_hub_repo_is_not_set(scenario: Scenario) -> None:
@@ -100,7 +112,9 @@ def test_when_an_escalation_cannot_be_opened(scenario: Scenario, tmp_path: Path)
         scenario, for_issues=[_ref(PYTHON_REPO, 7), _ref(TERRAFORM_REPO, 3)]
     )
     then.the_failures_logged_were(scenario, "Resource not accessible")
-    then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#9")
+    then.the_failures_logged_said(
+        scenario, f"opening the grilling session for {PYTHON_REPO}#9 failed"
+    )
 
 
 def test_when_a_clone_takes_too_long(scenario: Scenario, tmp_path: Path) -> None:
@@ -111,7 +125,9 @@ def test_when_a_clone_takes_too_long(scenario: Scenario, tmp_path: Path) -> None
     )
     then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(TERRAFORM_REPO, 3)])
     then.the_failures_logged_were(scenario, "timed out after 120 seconds")
-    then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#7")
+    then.the_failures_logged_said(
+        scenario, f"opening the grilling session for {PYTHON_REPO}#7 failed"
+    )
 
 
 def test_when_github_fails_for_one_repo(scenario: Scenario, tmp_path: Path) -> None:
@@ -122,7 +138,7 @@ def test_when_github_fails_for_one_repo(scenario: Scenario, tmp_path: Path) -> N
     )
     then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(TERRAFORM_REPO, 3)])
     then.the_failures_logged_were(scenario, "too many 502 error responses")
-    then.the_failures_logged_named(scenario, PYTHON_REPO)
+    then.the_failures_logged_said(scenario, f"listing escalations in {PYTHON_REPO} failed")
 
 
 def test_when_github_recovers_after_a_failed_poll(scenario: Scenario, tmp_path: Path) -> None:
@@ -142,7 +158,9 @@ def test_when_a_failed_escalation_is_polled_again(scenario: Scenario, tmp_path: 
     given.the_issue_repo_will_clone_again(scenario, issue=_ref(PYTHON_REPO, 7))
     when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
     then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 7)])
-    then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#7")
+    then.the_failures_logged_said(
+        scenario, f"opening the grilling session for {PYTHON_REPO}#7 failed"
+    )
 
 
 def test_when_an_escalation_refused_by_slack_is_polled_again(
@@ -154,7 +172,9 @@ def test_when_an_escalation_refused_by_slack_is_polled_again(
     when.the_bot_polls_for_escalations(scenario, repos=[PYTHON_REPO], workdir_base=tmp_path)
     then.the_grilling_sessions_opened_were(scenario, for_issues=[_ref(PYTHON_REPO, 7)])
     then.the_failures_logged_were(scenario, "channel_not_found")
-    then.the_failures_logged_named(scenario, f"{PYTHON_REPO}#7")
+    then.the_failures_logged_said(
+        scenario, f"opening the grilling session for {PYTHON_REPO}#7 failed"
+    )
 
 
 def test_polling_repeats_every_minute(scenario: Scenario, tmp_path: Path) -> None:

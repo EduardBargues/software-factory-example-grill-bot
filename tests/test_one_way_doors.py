@@ -73,7 +73,7 @@ def mention(
 
 
 def say(scenario: Scenario, answer: str, *, by: str = "U_ADA", thread: str = THREAD_TS) -> None:
-    turn = scenario.claude_popen.call_count
+    turn = len(scenario.claude.turns)
     event = {
         "channel": CHANNEL,
         "thread_ts": thread,
@@ -87,11 +87,13 @@ def say(scenario: Scenario, answer: str, *, by: str = "U_ADA", thread: str = THR
 
 
 def issue_body(scenario: Scenario) -> str:
-    return scenario.github.issue(ISSUE).body
+    body = scenario.github.issue(ISSUE).body
+    assert body is not None
+    return body
 
 
 def sent_to_claude(scenario: Scenario) -> str:
-    return str(scenario.claude_proc.stdin.write.call_args.args[0])
+    return scenario.claude.turns[-1].prompt
 
 
 def test_the_owner_sees_the_design_and_is_asked_to_approve_it(scenario: Scenario) -> None:
@@ -99,10 +101,10 @@ def test_the_owner_sees_the_design_and_is_asked_to_approve_it(scenario: Scenario
     streamed = mention(scenario, "let's start", claude_replies=SHOWN)
     assert DESIGN in streamed
     question = streamed.split(DESIGN)[1]
-    assert "Closing a session" in question
-    assert "`yes`" in question
-    assert "`no`" in question
-    assert "what to change" in question
+    assert question == (
+        "\n\n❓ Do you approve this design for **Closing a session**? Mention me with just `yes` "
+        "to approve it, with `no` to reject it, or with what to change.\n\n"
+    )
     assert issue_body(scenario) == ISSUE_BODY
 
 
@@ -139,8 +141,10 @@ def test_a_yes_records_the_design_as_approved_in_the_issue(scenario: Scenario) -
     assert "Recorded" in streamed
     assert "https://github.com/owner/repo/issues/42" in streamed
     assert streamed.endswith("Next question?\n\n")
-    assert sent_to_claude(scenario).startswith("yes")
-    assert 'recorded the design of "Closing a session" as approved' in sent_to_claude(scenario)
+    assert sent_to_claude(scenario) == (
+        'yes\n\n[The bot recorded the design of "Closing a session" as approved in the issue. '
+        "Carry on with the grilling.]"
+    )
 
 
 @pytest.mark.parametrize("answer", ["Yes", "yes.", "*YES!*", "`yes`"])
@@ -152,15 +156,17 @@ def test_a_bare_yes_counts_however_it_is_typed(scenario: Scenario, answer: str) 
 
 
 @pytest.mark.parametrize(
-    "answer", ["no", "ok", "not yet", "yes, but rename `session`", "What is `Closed`?"]
+    "answer", ["no", "ok", "not yet", "yes, but rename `session`", "What is `Closed`?", "yesX"]
 )
 def test_any_other_answer_approves_nothing(scenario: Scenario, answer: str) -> None:
     start(scenario)
     mention(scenario, "let's start", claude_replies=SHOWN)
     assert "Recorded" not in mention(scenario, answer)
     assert issue_body(scenario) == ISSUE_BODY
-    assert sent_to_claude(scenario).startswith(answer)
-    assert "not approved" in sent_to_claude(scenario)
+    assert sent_to_claude(scenario) == (
+        f'{answer}\n\n[The design of "Closing a session" is not approved: only a mention that is '
+        "just `yes` approves it.]"
+    )
     mention(scenario, "yes")
     assert issue_body(scenario) == ISSUE_BODY
     assert sent_to_claude(scenario) == "yes"
@@ -231,7 +237,7 @@ def test_a_yes_retried_after_claude_fails_keeps_a_single_record(scenario: Scenar
     mention(scenario, "let's start", claude_replies=SHOWN)
     given.claude_will_fail(scenario)
     mention(scenario, "yes")
-    scenario.claude_proc.wait.return_value = 0
+    scenario.claude.exit_code = 0
     mention(scenario, "yes")
     assert issue_body(scenario) == f"{ISSUE_BODY}\n\n{RECORD}"
 
@@ -241,7 +247,7 @@ def test_a_failed_update_leaves_no_older_design_to_approve(scenario: Scenario) -
     mention(scenario, "let's start", claude_replies=SHOWN)
     given.claude_will_fail(scenario)
     mention(scenario, "say whose grilling")
-    scenario.claude_proc.wait.return_value = 0
+    scenario.claude.exit_code = 0
     mention(scenario, "yes")
     assert issue_body(scenario) == ISSUE_BODY
 
@@ -316,13 +322,13 @@ def test_the_last_design_asked_about_is_the_one_a_yes_approves(scenario: Scenari
     start(scenario)
     mention(scenario, "let's start")
     given.claude_will_reply(scenario, SHOWN)
-    slow_reply = scenario.claude_proc.stdout
+    slow_reply = scenario.claude.stdout
 
     def overtaken() -> Iterator[str]:
         mention(scenario, "quick", claude_replies=first)
         yield from slow_reply
 
-    scenario.claude_proc.stdout = overtaken()
+    scenario.claude.stdout = overtaken()
     say(scenario, "slow")
     mention(scenario, "yes")
     assert RECORD in issue_body(scenario)
@@ -339,3 +345,13 @@ def test_approving_again_works_whatever_the_name_and_design_hold(scenario: Scena
     mention(scenario, "yes")
     assert issue_body(scenario).count(f"## Approved design: {door}") == 1
     assert design in issue_body(scenario)
+
+
+def test_a_design_shown_across_blocks_is_asked_about(scenario: Scenario) -> None:
+    start(scenario)
+    given.claude_will_reply_in_blocks(
+        scenario, "Idle sessions pile up.\n\n## Design to approve: Closing a session", DESIGN
+    )
+    say(scenario, "let's start")
+    mention(scenario, "yes")
+    assert RECORD in issue_body(scenario)

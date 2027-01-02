@@ -42,29 +42,35 @@ def _base_cmd() -> list[str]:
     ]
 
 
-def _consume(stdout: IO[str], on_chunk: OnChunk) -> tuple[SessionId, str]:
+def _consume(stdout: IO[str], on_chunk: OnChunk) -> tuple[SessionId | None, str]:
     """Reads `stream-json` line by line: forwards each of the session's own text blocks to
     `on_chunk` as it arrives, and returns the session id plus those blocks joined.
 
     A turn can emit several assistant messages; streaming each of the session's own blocks means
     none is dropped and the human sees the grilling unfold live (#46).
     """
-    session_id = ""
+    session_id: SessionId | None = None
     blocks: list[str] = []
     for raw in stdout:
         line = raw.strip()
         if not line:
             continue
         event = json.loads(line)
-        if event.get("type") == "assistant" and event.get("parent_tool_use_id") is None:
-            for part in event.get("message", {}).get("content", []):
+        if event.get("type") == "result":
+            session_id = SessionId(str(event["session_id"]))
+        elif event.get("type") == "assistant" and event.get("parent_tool_use_id") is None:
+            for part in event["message"]["content"]:
                 if part.get("type") == "text":
-                    text = str(part.get("text", ""))
+                    text = str(part["text"])
                     blocks.append(text)
                     on_chunk(text)
-        elif event.get("type") == "result":
-            session_id = str(event.get("session_id", ""))
-    return SessionId(session_id), "\n\n".join(blocks)
+    return session_id, "\n\n".join(blocks)
+
+
+def _piped(pipe: IO[str] | None) -> IO[str]:
+    if pipe is None:  # pragma: no cover
+        raise RuntimeError("claude subprocess is missing its stdio pipes")  # pragma: no mutate
+    return pipe
 
 
 def _run_stream(
@@ -84,20 +90,20 @@ def _run_stream(
         text=True,
         cwd=cwd,
     )
-    if proc.stdin is None or proc.stdout is None:  # pragma: no cover - PIPE guarantees both
-        raise RuntimeError("claude subprocess is missing its stdio pipes")
+    stdin, stdout, stderr = _piped(proc.stdin), _piped(proc.stdout), _piped(proc.stderr)
     watchdog = threading.Timer(timeout, proc.kill)
     watchdog.start()
     try:
-        proc.stdin.write(stdin_text)
-        proc.stdin.close()
-        session_id, reply = _consume(proc.stdout, on_chunk)
+        stdin.write(stdin_text)
+        stdin.close()
+        session_id, reply = _consume(stdout, on_chunk)
         returncode = proc.wait()
     finally:
         watchdog.cancel()
     if returncode != 0:
-        stderr = proc.stderr.read() if proc.stderr is not None else ""
-        raise subprocess.CalledProcessError(returncode, cmd, stderr=stderr)
+        raise subprocess.CalledProcessError(returncode, cmd, stderr=stderr.read())
+    if session_id is None:
+        raise RuntimeError("claude ended the turn without a result")
     return session_id, reply
 
 

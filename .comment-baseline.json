@@ -10,7 +10,7 @@
     "src/grill_bot/__init__.py": 1,
     "src/grill_bot/__main__.py": 3,
     "src/grill_bot/adapters/__init__.py": 1,
-    "src/grill_bot/adapters/claude.py": 8,
+    "src/grill_bot/adapters/claude.py": 7,
     "src/grill_bot/adapters/file_system.py": 5,
     "src/grill_bot/adapters/git.py": 3,
     "src/grill_bot/adapters/github.py": 4,

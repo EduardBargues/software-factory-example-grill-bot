@@ -1,10 +1,10 @@
 from pathlib import Path
 
 from grill_bot.models.github import IssueNumber, IssueRef, Label, RepoName
+from tests.claude_stream import SESSION_ID
 from tests.dsl import (
     CHANNEL,
     OPENER_TS,
-    SESSION_ID,
     Scenario,
     given,
     then,
@@ -47,6 +47,9 @@ def test_when_the_issue_repo_cannot_be_cloned(scenario: Scenario, tmp_path: Path
     then.the_grilling_session_was_not_opened(scenario, for_issue=ISSUE)
     then.opening_failed_with(scenario, "https://github.com/")
     then.opening_failed_with(scenario, "returned non-zero exit status 128")
+    then.git_failed_saying(
+        scenario, "fatal: repository 'https://github.com/owner/repo.git' not found"
+    )
 
 
 def test_when_cloning_the_issue_repo_takes_too_long(scenario: Scenario, tmp_path: Path) -> None:
@@ -118,6 +121,11 @@ def test_when_the_label_cannot_be_swapped_back(scenario: Scenario, tmp_path: Pat
     then.the_grilling_session_was_not_opened(scenario, for_issue=ISSUE, labelled=(Label.ACTIVE,))
     then.opening_failed_with(scenario, "channel_not_found")
     then.the_failures_logged_were(scenario, "channel_not_found", "Resource not accessible")
+    then.the_failures_logged_said(
+        scenario,
+        "posting the opener for owner/repo#7 failed",
+        "restoring the agent:grill-with-docs label on owner/repo#7 failed",
+    )
 
 
 def test_when_the_session_file_cannot_be_written(scenario: Scenario, tmp_path: Path) -> None:
@@ -135,6 +143,7 @@ def test_when_the_session_file_cannot_be_written(scenario: Scenario, tmp_path: P
         with_session_id=SESSION_ID,
     )
     then.the_failures_logged_were(scenario, "No space left on device")
+    then.the_failures_logged_said(scenario, "writing session.json for owner/repo#7 failed")
 
 
 def test_when_an_escalation_with_a_live_session_is_opened_again(
@@ -187,3 +196,45 @@ def test_when_an_escalation_is_opened_again_after_a_failure(
         in_thread=OPENER_TS,
         with_session_id=SESSION_ID,
     )
+
+
+def test_the_session_file_records_the_pending_session(scenario: Scenario, tmp_path: Path) -> None:
+    given.an_escalation_to_open(scenario, issue=ISSUE, titled="Sharpen the spec", body="Please.")
+    when.the_escalation_is_opened(
+        scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
+    )
+    session_file = scenario.sessions[0].workdir / "session.json"
+    assert (
+        session_file.read_text()
+        == """{
+  "slack_thread": {
+    "channel": "C_FALLBACK",
+    "thread_ts": "opener.ts.001"
+  },
+  "issue": {
+    "repo": "owner/repo",
+    "number": 7
+  },
+  "claude_session": {
+    "id": null
+  }
+}"""
+    )
+
+
+def test_when_the_workdir_base_does_not_exist_yet(scenario: Scenario, tmp_path: Path) -> None:
+    given.an_escalation_to_open(scenario, issue=ISSUE, titled="Sharpen the spec", body="Please.")
+    when.the_escalation_is_opened(
+        scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path / "a" / "b"
+    )
+    then.exactly_one_opener_opened_a_session(scenario)
+
+
+def test_when_the_hub_clone_cannot_be_fully_removed(scenario: Scenario, tmp_path: Path) -> None:
+    given.an_escalation_to_open(scenario, issue=ISSUE, titled="Sharpen the spec", body="Please.")
+    given.the_hub_clone_will_not_be_removed(scenario)
+    when.the_escalation_is_opened(
+        scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
+    )
+    then.exactly_one_opener_opened_a_session(scenario)
+    assert (scenario.sessions[0].workdir / ".claude" / "skills" / "grilling").is_dir()
