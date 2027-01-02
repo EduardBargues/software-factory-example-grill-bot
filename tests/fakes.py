@@ -1,4 +1,5 @@
 import errno
+import math
 import shutil
 from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
@@ -339,7 +340,7 @@ class FakeClaudeProcess:
         self.args = args
         self.cwd = cwd
         self.killed = False
-        self.seconds = claude.seconds
+        self.seconds: float = claude.seconds
         self._claude = claude
         self._exit_code = claude.exit_code
         self._lines = claude.stdout
@@ -363,6 +364,8 @@ class FakeClaudeProcess:
         return -9 if self.killed else self._exit_code
 
     def _output(self) -> Iterator[str | bytes]:
+        if self.stdin is not None and not self.stdin.closed:
+            self.seconds = math.inf
         for timer in self._claude.timers:
             if timer.is_due(self.seconds):
                 timer.fire()
