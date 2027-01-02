@@ -23,6 +23,8 @@ See the hub's [`sandcastle/README.md`](https://github.com/EduardBargues/software
 ```
 
 Installs the Python toolchain (uv, Python 3.12) and the pre-commit hook that runs the brakes.
+Re-run it after the hub's `v0` tag moves: pre-commit keeps its cached copy, so a hook added to the
+hub since then is reported as not present and the commit fails.
 
 ## Brakes
 

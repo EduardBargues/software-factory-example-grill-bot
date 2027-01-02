@@ -93,4 +93,5 @@ repos:
       - id: check-file-size
         types: [python]
         args: [--max-tokens=6000]
+      - id: check-mutant-cap
       - id: check-test-conventions
