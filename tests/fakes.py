@@ -1,10 +1,12 @@
 import errno
+from collections.abc import Callable, Iterable, Iterator
 from dataclasses import dataclass, field
+from io import BytesIO, StringIO
 from itertools import count
 from pathlib import Path
 from signal import SIGKILL
-from subprocess import TimeoutExpired
-from typing import Self
+from subprocess import PIPE, TimeoutExpired
+from typing import IO, Self
 
 from github import BadCredentialsException, GithubException, UnknownObjectException
 from github.Auth import Token
@@ -42,7 +44,7 @@ class FakeLabel:
 class FakeIssue:
     number: int
     title: str
-    body: str
+    body: str | None
     state: str
     labels: list[FakeLabel]
     refused_additions: set[str] = field(default_factory=set)
@@ -128,11 +130,15 @@ class FakeGitHub:
 
 
 class FakeGitProcess:
-    def __init__(self, git: "FakeGit", cmd: list[str], pid: int) -> None:
+    def __init__(
+        self, git: "FakeGit", cmd: list[str], pid: int, *, pipes: tuple[bool, bool], text: bool
+    ) -> None:
         self.args = cmd
         self.pid = pid
         self.returncode = 0
         self._git = git
+        self._pipes = pipes
+        self._text = text
 
     def __enter__(self) -> Self:
         return self
@@ -140,9 +146,12 @@ class FakeGitProcess:
     def __exit__(self, *_exc: object) -> None:
         pass
 
-    def communicate(self, timeout: float | None = None) -> tuple[str, str]:
+    def communicate(self, timeout: float | None = None) -> tuple[str | bytes | None, ...]:
         self.returncode, error = self._git.transfer(self, timeout)
-        return "", error
+        return tuple(
+            (text if self._text else text.encode()) if piped else None
+            for piped, text in zip(self._pipes, ("", error), strict=True)
+        )
 
 
 class FakeGit:
@@ -150,15 +159,23 @@ class FakeGit:
         self.github = github
         self.hub_url = hub_url
         self.uncloneable: set[CloneUrl] = set()
+        self.read_only: set[CloneUrl] = set()
         self.clone_seconds: dict[CloneUrl, int] = {}
         self.still_running: set[int] = set()
         self._group_leaders: set[int] = set()
         self._pids = count(1000)
 
     def popen(
-        self, cmd: list[str], *, start_new_session: bool = False, **_kwargs: object
+        self,
+        cmd: list[str],
+        *,
+        stdout: int | None = None,
+        stderr: int | None = None,
+        text: bool | None = None,
+        start_new_session: bool = False,
     ) -> FakeGitProcess:
-        process = FakeGitProcess(self, cmd, next(self._pids))
+        pipes = (stdout == PIPE, stderr == PIPE)
+        process = FakeGitProcess(self, cmd, next(self._pids), pipes=pipes, text=bool(text))
         self.still_running.add(process.pid)
         if start_new_session:
             self._group_leaders.add(process.pid)
@@ -198,6 +215,9 @@ class FakeGit:
             return 128, f"fatal: destination path '{into}' already exists"
         (into / ".git").mkdir(parents=True)
         (into / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
+        if url in self.read_only:
+            (into / ".git" / "HEAD").chmod(0o444)
+            (into / ".git").chmod(0o555)
         if url == self.hub_url:
             skill = into / ".claude" / "skills" / "grilling" / "SKILL.md"
             skill.parent.mkdir(parents=True)
@@ -235,6 +255,7 @@ class FakeFullDisk:
 class FakeReactions:
     def __init__(self) -> None:
         self._by_message: dict[tuple[str, str], set[str]] = {}
+        self.refuses_removals = False
 
     def reactions_for(self, channel: str, timestamp: str) -> set[str]:
         return self._by_message.setdefault((channel, timestamp), set())
@@ -246,6 +267,8 @@ class FakeReactions:
         reactions.add(name)
 
     def remove(self, *, channel: str, timestamp: str, name: str) -> None:
+        if self.refuses_removals:
+            raise _slack_error("ratelimited")
         reactions = self.reactions_for(channel, timestamp)
         if name not in reactions:
             raise _slack_error("no_reaction")
@@ -274,3 +297,110 @@ class FakeStreams:
     def _require_open(self, channel: str, ts: str) -> None:
         if (channel, ts) not in self._open:
             raise _slack_error("message_not_in_streaming_state")
+
+
+class _ClaudeInput:
+    def __init__(self, text: bool) -> None:
+        self._text = text
+        self.written: list[str] = []
+        self.closed = False
+
+    def write(self, data: str | bytes) -> int:
+        if self.closed:
+            raise ValueError("I/O operation on closed file.")
+        if isinstance(data, str) != self._text:
+            raise TypeError(f"write() argument must be {'str' if self._text else 'bytes'}")
+        self.written.append(data if isinstance(data, str) else data.decode())
+        return len(data)
+
+    def close(self) -> None:
+        self.closed = True
+
+
+class FakeClaudeProcess:
+    def __init__(
+        self,
+        claude: "FakeClaude",
+        args: list[str],
+        cwd: Path | None,
+        *,
+        pipes: tuple[bool, bool, bool],
+        text: bool,
+    ) -> None:
+        self.args = args
+        self.cwd = cwd
+        self.killed = False
+        self.seconds = claude.seconds
+        self._exit_code = claude.exit_code
+        self._lines = claude.stdout
+        self._text = text
+        self.stdin = _ClaudeInput(text) if pipes[0] else None
+        self.stdout = self._output() if pipes[1] else None
+        errors = claude.stderr
+        self.stderr: IO[str] | IO[bytes] | None = (
+            (StringIO(errors) if text else BytesIO(errors.encode())) if pipes[2] else None
+        )
+
+    @property
+    def prompt(self) -> str:
+        assert self.stdin is not None
+        return "".join(self.stdin.written)
+
+    def kill(self) -> None:
+        self.killed = True
+
+    def wait(self) -> int:
+        return -9 if self.killed else self._exit_code
+
+    def _output(self) -> Iterator[str | bytes]:
+        if self.killed:
+            return
+        for line in self._lines:
+            yield f"{line}\n" if self._text else f"{line}\n".encode()
+
+
+class FakeTimer:
+    def __init__(self, claude: "FakeClaude", interval: float, function: Callable[[], None]) -> None:
+        self._claude = claude
+        self.interval = interval
+        self.function = function
+
+    def start(self) -> None:
+        process = self._claude.turns[-1]
+        if self.interval is not None and process.seconds > self.interval:
+            self.function()
+
+    def cancel(self) -> None:
+        pass
+
+
+class FakeClaude:
+    def __init__(self, path: str) -> None:
+        self.path = path
+        self.installed = True
+        self.stdout: Iterable[str] = []
+        self.stderr = ""
+        self.exit_code = 0
+        self.seconds = 0
+        self.turns: list[FakeClaudeProcess] = []
+
+    def which(self, name: str) -> str | None:
+        return self.path if self.installed and name == "claude" else None
+
+    def popen(
+        self,
+        args: list[str],
+        *,
+        stdin: int | None = None,
+        stdout: int | None = None,
+        stderr: int | None = None,
+        text: bool | None = None,
+        cwd: Path | None = None,
+    ) -> FakeClaudeProcess:
+        pipes = (stdin == PIPE, stdout == PIPE, stderr == PIPE)
+        process = FakeClaudeProcess(self, args, cwd, pipes=pipes, text=bool(text))
+        self.turns.append(process)
+        return process
+
+    def timer(self, interval: float, function: Callable[[], None]) -> FakeTimer:
+        return FakeTimer(self, interval, function)

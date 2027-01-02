@@ -115,3 +115,25 @@ def test_when_a_reply_points_at_a_path_with_symbols(scenario: Scenario) -> None:
         "[[@types/a+b/[id].ts:3]"
         "(https://github.com/owner/repo/blob/HEAD/%40types/a%2Bb/%5Bid%5D.ts#L3)]",
     )
+
+
+def test_when_a_reply_links_a_site_before_a_reference(scenario: Scenario) -> None:
+    given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+    given.claude_will_reply(scenario, "Per https://example.com/doc, owner/repo#7 is next.")
+    when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
+    then.the_bot_streamed(
+        scenario,
+        "Per https://example.com/doc, [owner/repo#7](https://github.com/owner/repo/issues/7) "
+        "is next.",
+    )
+
+
+def test_when_the_clone_holds_a_repo_link_out_of_it(scenario: Scenario) -> None:
+    given.an_active_grilling_session(scenario, in_thread=THREAD_TS, issue=ISSUE_REF)
+    given.the_session_repo_will_hold(scenario, "app.py")
+    given.the_session_repo_will_symlink(scenario, "repo", to="..")
+    given.claude_will_reply(scenario, "See repo/app.py:3.")
+    when.the_bot_is_mentioned(scenario, in_thread=THREAD_TS, with_answer="ready")
+    then.the_bot_streamed(
+        scenario, "See [repo/app.py:3](https://github.com/owner/repo/blob/HEAD/app.py#L3)."
+    )

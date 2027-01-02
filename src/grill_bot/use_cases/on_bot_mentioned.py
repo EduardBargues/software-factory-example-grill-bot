@@ -109,7 +109,7 @@ def _start_or_resume_grilling(
     if claude_session is None:
         _start_grilling(client, github_token, sessions, session, mention)
         return
-    reply_ts = mention.thread_ts or ThreadTs(mention.message_ts)
+    reply_ts = session.slack_thread.thread_ts
     try:
         answer = GrillingAnswer(slack.strip_mentions(mention.text))
     except EmptyAnswerError:

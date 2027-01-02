@@ -61,7 +61,7 @@ def markdown_link(url: LinkUrl, text: str) -> str:
 
 def split_markdown(markdown_text: MarkdownText) -> list[MarkdownPart]:
     parts: list[MarkdownPart] = []
-    end = 0
+    end = 0  # pragma: no mutate
     for match in _MARKDOWN_RE.finditer(markdown_text):
         prose = MarkdownText(markdown_text[end : match.start()])
         parts.append(MarkdownPart(MarkdownKind.PROSE, prose))

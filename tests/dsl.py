@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 from collections.abc import Callable
 from pathlib import Path
@@ -32,7 +33,17 @@ from grill_bot.use_cases.poll_for_escalations import (
     keep_polling_for_escalations,
     poll_for_escalations,
 )
+from tests.claude_stream import (
+    SESSION_ID,
+    assistant_event,
+    stream_lines,
+    text_block,
+    tool_result_event,
+    tool_use,
+    turn_lines,
+)
 from tests.fakes import (
+    FakeClaude,
     FakeFullDisk,
     FakeGit,
     FakeGitHub,
@@ -45,7 +56,6 @@ from tests.fakes import (
 BOT_USER_ID = "UBOT123"
 CHANNEL = "C_TEST"
 MESSAGE_TS = "msg.001"
-SESSION_ID = "sess-test-abc"
 GITHUB_TOKEN = "ghp-test"
 OPENER_TS = "opener.ts.001"
 STREAM_TS = "stream.ts.001"
@@ -62,50 +72,6 @@ DEFAULT_HUB_URL = CloneUrl(
 )
 
 
-def _assistant_event(*content: dict[str, object], parent_tool_use_id: str | None = None) -> str:
-    return json.dumps(
-        {
-            "type": "assistant",
-            "parent_tool_use_id": parent_tool_use_id,
-            "message": {"content": list(content)},
-        }
-    )
-
-
-def _text(text: str) -> dict[str, object]:
-    return {"type": "text", "text": text}
-
-
-def _tool_use(tool_use_id: str) -> dict[str, object]:
-    return {"type": "tool_use", "id": tool_use_id, "name": "Agent", "input": {}}
-
-
-def _tool_result_event(tool_use_id: str, text: str) -> str:
-    content = {"type": "tool_result", "tool_use_id": tool_use_id, "content": [_text(text)]}
-    return json.dumps(
-        {
-            "type": "user",
-            "parent_tool_use_id": None,
-            "message": {"role": "user", "content": [content]},
-        }
-    )
-
-
-def _turn_lines(*events: str, result: str) -> list[str]:
-    return [
-        json.dumps({"type": "system", "subtype": "init", "session_id": SESSION_ID}),
-        "",
-        *events,
-        json.dumps(
-            {"type": "result", "subtype": "success", "session_id": SESSION_ID, "result": result}
-        ),
-    ]
-
-
-def _stream_lines(reply: str) -> list[str]:
-    return _turn_lines(_assistant_event(_text(reply)), result=reply)
-
-
 class Scenario:
     def __init__(self, mocker: MockerFixture, workdir_base: Path, logs: LogCaptureFixture) -> None:
         self.mocker = mocker
@@ -117,13 +83,12 @@ class Scenario:
         self.parsed_hub_url: CloneUrl | None = None
         self.parse_error: ValueError | None = None
         self.open_error: Exception | None = None
-        mocker.patch("grill_bot.adapters.claude.shutil.which", return_value=CLAUDE_PATH)
-        self.claude_popen: MockType = mocker.patch("grill_bot.adapters.claude.subprocess.Popen")
-        self.claude_proc: MockType = self.claude_popen.return_value
-        self.claude_proc.stdin = mocker.MagicMock()
-        self.claude_proc.stderr = mocker.MagicMock()
-        self.claude_proc.stdout = _stream_lines("")
-        self.claude_proc.wait.return_value = 0
+        logs.set_level(logging.INFO)
+        self.claude = FakeClaude(CLAUDE_PATH)
+        self.claude.stdout = stream_lines("")
+        mocker.patch("grill_bot.adapters.claude.shutil.which", self.claude.which)
+        mocker.patch("grill_bot.adapters.claude.subprocess.Popen", self.claude.popen)
+        mocker.patch("grill_bot.adapters.claude.threading.Timer", self.claude.timer)
         self.streams = FakeStreams(STREAM_TS)
         self.client.chat_startStream.side_effect = self.streams.start
         self.client.chat_appendStream.side_effect = self.streams.append
@@ -182,17 +147,17 @@ class _Given:
         )
 
     def claude_will_reply(self, scenario: Scenario, reply: str) -> None:
-        scenario.claude_proc.stdout = _stream_lines(reply)
+        scenario.claude.stdout = stream_lines(reply)
 
     def claude_will_use_a_sub_agent(
         self, scenario: Scenario, *, saying_before: str, reporting: str, saying_after: str
     ) -> None:
-        scenario.claude_proc.stdout = _turn_lines(
-            _assistant_event(_text(saying_before)),
-            _assistant_event(_tool_use(SUB_AGENT_CALL_ID)),
-            _assistant_event(_text(reporting), parent_tool_use_id=SUB_AGENT_CALL_ID),
-            _tool_result_event(SUB_AGENT_CALL_ID, reporting),
-            _assistant_event(_text(saying_after)),
+        scenario.claude.stdout = turn_lines(
+            assistant_event(text_block(saying_before)),
+            assistant_event(tool_use(SUB_AGENT_CALL_ID)),
+            assistant_event(text_block(reporting), parent_tool_use_id=SUB_AGENT_CALL_ID),
+            tool_result_event(SUB_AGENT_CALL_ID, reporting),
+            assistant_event(text_block(saying_after)),
             result=saying_after,
         )
 
@@ -209,8 +174,31 @@ class _Given:
         link.parent.mkdir(parents=True, exist_ok=True)
         link.symlink_to(to)
 
-    def claude_will_fail(self, scenario: Scenario) -> None:
-        scenario.claude_proc.wait.return_value = 1
+    def claude_will_fail(self, scenario: Scenario, *, saying: str = "") -> None:
+        scenario.claude.exit_code = 1
+        scenario.claude.stderr = saying
+
+    def claude_will_reply_in_blocks(self, scenario: Scenario, *blocks: str) -> None:
+        events = [assistant_event(text_block(block)) for block in blocks]
+        scenario.claude.stdout = turn_lines(*events, result=blocks[-1])
+
+    def claude_will_end_without_a_result(self, scenario: Scenario) -> None:
+        scenario.claude.stdout = stream_lines("Half a question")[:-1]
+
+    def claude_will_take(self, scenario: Scenario, *, seconds: int) -> None:
+        scenario.claude.seconds = seconds
+
+    def claude_is_not_installed(self, scenario: Scenario) -> None:
+        scenario.claude.installed = False
+
+    def the_issue_has_no_body(self, scenario: Scenario, *, issue: IssueRef) -> None:
+        scenario.github.issue(issue).body = None
+
+    def slack_will_refuse_to_remove_reactions(self, scenario: Scenario) -> None:
+        scenario.reactions.refuses_removals = True
+
+    def the_hub_will_clone_read_only(self, scenario: Scenario) -> None:
+        scenario.git.read_only.add(HUB_URL)
 
     def issues_await_grilling(self, scenario: Scenario, *, by_repo: dict[str, list[int]]) -> None:
         for repo, numbers in by_repo.items():
@@ -391,14 +379,49 @@ class _Then:
         for issue in for_issues:
             assert scenario.github.issue(issue).label_names() == [Label.ACTIVE]
 
-    def the_failures_logged_named(self, scenario: Scenario, *names: str) -> None:
+    def the_failures_logged_said(self, scenario: Scenario, *messages: str) -> None:
         logged = [record.getMessage() for record in scenario.logs.records if record.exc_info]
-        assert len(logged) == len(names)
-        for name, message in zip(names, logged, strict=True):
-            assert name in message.split()
+        assert logged == list(messages)
+
+    def the_bot_logged_opening(self, scenario: Scenario, *, for_issues: list[IssueRef]) -> None:
+        logged = [
+            record.getMessage()
+            for record in scenario.logs.records
+            if record.levelno == logging.INFO and record.name.startswith("grill_bot")
+        ]
+        assert logged == [f"opening grilling session for {issue.label}" for issue in for_issues]
+
+    def the_turn_failure_logged(self, scenario: Scenario, error: str, *, in_thread: str) -> None:
+        [record] = [record for record in scenario.logs.records if record.exc_info]
+        assert record.getMessage() == f"grilling turn failed for {in_thread}"
+        assert record.exc_info is not None
+        assert str(record.exc_info[1]) == error
+
+    def claude_failed_saying(self, scenario: Scenario, stderr: str) -> None:
+        [record] = [record for record in scenario.logs.records if record.exc_info]
+        assert record.exc_info is not None
+        failure = record.exc_info[1]
+        assert isinstance(failure, CalledProcessError)
+        assert failure.returncode == 1
+        assert failure.cmd == scenario.claude.turns[-1].args
+        assert failure.stderr == stderr
+
+    def the_bot_reacted(self, scenario: Scenario, *reactions: Reaction) -> None:
+        assert scenario.reactions.reactions_for(CHANNEL, MESSAGE_TS) == set(reactions)
+
+    def claude_was_asked_ending_with(self, scenario: Scenario, text: str) -> None:
+        assert scenario.claude.turns[-1].prompt.endswith(text)
+
+    def claude_was_killed(self, scenario: Scenario, *, killed: bool = True) -> None:
+        assert [turn.killed for turn in scenario.claude.turns] == [killed]
 
     def nothing_is_still_cloning(self, scenario: Scenario) -> None:
         assert not scenario.git.still_running
+
+    def git_failed_saying(self, scenario: Scenario, stderr: str) -> None:
+        failure = scenario.open_error
+        assert isinstance(failure, CalledProcessError)
+        assert (failure.stdout, failure.stderr) == ("", stderr)
 
     def opening_failed_with(self, scenario: Scenario, reason: str) -> None:
         assert reason in str(scenario.open_error)
@@ -420,13 +443,11 @@ class _Then:
         )
         assert reply in _streamed_text(scenario)
         scenario.client.chat_stopStream.assert_called_once_with(channel=CHANNEL, ts=STREAM_TS)
-        scenario.claude_popen.assert_called_once()
-        command = scenario.claude_popen.call_args.args[0]
-        assert "--resume" in command
-        assert with_session_id in command
-        _assert_headless_turn(command)
-        scenario.claude_proc.stdin.write.assert_called_once_with(with_answer)
-        assert scenario.claude_popen.call_args.kwargs["cwd"] == scenario.workdir_base / in_thread
+        [turn] = scenario.claude.turns
+        assert turn.args[-2:] == ["--resume", with_session_id]
+        _assert_headless_turn(turn.args)
+        assert turn.prompt == with_answer
+        assert turn.cwd == scenario.workdir_base / in_thread
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
         )
@@ -439,7 +460,7 @@ class _Then:
         scenario.client.chat_postMessage.assert_called_once_with(
             channel=CHANNEL, text=TURN_FAILED_MESSAGE, thread_ts=in_thread
         )
-        scenario.claude_popen.assert_called_once()
+        assert len(scenario.claude.turns) == 1
         scenario.client.chat_stopStream.assert_called_once_with(channel=CHANNEL, ts=STREAM_TS)
         scenario.client.reactions_add.assert_any_call(
             channel=CHANNEL, timestamp=MESSAGE_TS, name=Reaction.WORKING
@@ -452,13 +473,13 @@ class _Then:
         scenario.client.chat_postMessage.assert_called_once_with(
             channel=CHANNEL, text=OUT_OF_SESSION_MESSAGE, thread_ts=in_thread
         )
-        scenario.claude_popen.assert_not_called()
+        assert scenario.claude.turns == []
 
     def the_bot_nudged_the_empty_mention(self, scenario: Scenario, *, in_thread: str) -> None:
         scenario.client.chat_postMessage.assert_called_once_with(
             channel=CHANNEL, text=NUDGE_MESSAGE, thread_ts=in_thread
         )
-        scenario.claude_popen.assert_not_called()
+        assert scenario.claude.turns == []
 
     def the_default_polled_repos_are(self, scenario: Scenario, *, repos: list[RepoName]) -> None:
         assert scenario.default_repos == repos
@@ -469,6 +490,9 @@ class _Then:
     def startup_was_rejected_naming(self, scenario: Scenario, variable: str) -> None:
         assert scenario.parse_error is not None
         assert variable in str(scenario.parse_error)
+
+    def startup_was_rejected_saying(self, scenario: Scenario, message: str) -> None:
+        assert str(scenario.parse_error) == message
 
     def the_grilling_started(
         self, scenario: Scenario, reply: str, *, in_thread: str, with_session_id: str
@@ -481,14 +505,14 @@ class _Then:
         )
         assert reply in _streamed_text(scenario)
         scenario.client.chat_stopStream.assert_called_once_with(channel=CHANNEL, ts=STREAM_TS)
-        scenario.claude_popen.assert_called_once()
-        command = scenario.claude_popen.call_args.args[0]
-        assert "--resume" not in command
-        _assert_headless_turn(command)
-        prompt = scenario.claude_proc.stdin.write.call_args.args[0]
-        assert "/grilling" in prompt
-        assert "Test issue" in prompt
-        assert "Test body" in prompt
+        [turn] = scenario.claude.turns
+        assert "--resume" not in turn.args
+        _assert_headless_turn(turn.args)
+        assert turn.prompt.startswith(
+            "Use the /grilling skill to grill this GitHub issue into a spec.\n\n"
+        )
+        assert turn.prompt.endswith("\n\n# Test issue\n\nTest body")
+        assert turn.cwd == scenario.sessions[0].workdir
         started = scenario.sessions[0]
         assert started.claude_session is not None
         assert started.claude_session.id == with_session_id
@@ -504,7 +528,7 @@ class _Then:
         number = for_issue.number
         link = f"<https://github.com/{for_issue.repo}/issues/{number}|{for_issue.repo}#{number}>"
         assert link in posts[0].kwargs["text"]
-        scenario.claude_popen.assert_not_called()
+        assert scenario.claude.turns == []
         scenario.client.chat_startStream.assert_not_called()
         assert len(scenario.sessions) == 1
         opened = scenario.sessions[0]
@@ -518,8 +542,9 @@ class _Then:
         assert meta["claude_session"]["id"] is None
         assert meta["slack_thread"]["thread_ts"] == OPENER_TS
         assert (opened.workdir / ".claude" / "skills" / "grilling").exists()
-        assert not (opened.workdir / "hub").exists()
-        assert (opened.workdir / "repo").exists()
+        assert [path.name for path in (opened.workdir / ".claude").iterdir()] == ["skills"]
+        names = sorted(path.name for path in opened.workdir.iterdir())
+        assert names == [".claude", "repo", "session.json"]
         assert [call.args[0] for call in scenario.git_popen.call_args_list] == [
             _clone_command(HUB_URL, opened.workdir / "hub"),
             _clone_command(repo_url(for_issue.repo), opened.workdir / "repo"),
