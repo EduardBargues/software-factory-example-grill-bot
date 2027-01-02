@@ -67,6 +67,12 @@ def _consume(stdout: IO[str], on_chunk: OnChunk) -> tuple[SessionId | None, str]
     return session_id, "\n\n".join(blocks)
 
 
+def _piped(pipe: IO[str] | None) -> IO[str]:
+    if pipe is None:  # pragma: no cover
+        raise RuntimeError("claude subprocess is missing its stdio pipes")  # pragma: no mutate
+    return pipe
+
+
 def _run_stream(
     cmd: list[str], stdin_text: str, cwd: Path, timeout: int, on_chunk: OnChunk
 ) -> tuple[SessionId, str]:
@@ -84,21 +90,18 @@ def _run_stream(
         text=True,
         cwd=cwd,
     )
-    if (
-        proc.stdin is None or proc.stdout is None or proc.stderr is None  # pragma: no mutate
-    ):  # pragma: no cover
-        raise RuntimeError("claude subprocess is missing its stdio pipes")  # pragma: no mutate
+    stdin, stdout, stderr = _piped(proc.stdin), _piped(proc.stdout), _piped(proc.stderr)
     watchdog = threading.Timer(timeout, proc.kill)
     watchdog.start()
     try:
-        proc.stdin.write(stdin_text)
-        proc.stdin.close()
-        session_id, reply = _consume(proc.stdout, on_chunk)
+        stdin.write(stdin_text)
+        stdin.close()
+        session_id, reply = _consume(stdout, on_chunk)
         returncode = proc.wait()
     finally:
         watchdog.cancel()
     if returncode != 0:
-        raise subprocess.CalledProcessError(returncode, cmd, stderr=proc.stderr.read())
+        raise subprocess.CalledProcessError(returncode, cmd, stderr=stderr.read())
     if session_id is None:
         raise RuntimeError("claude ended the turn without a result")
     return session_id, reply
