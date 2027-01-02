@@ -259,7 +259,13 @@ class FakeBusyDisk:
     def remove(self, path: Path, ignore_errors: bool = False) -> None:
         if path.name != self.refusing:
             self.rmtree(path, ignore_errors=ignore_errors)
-        elif not ignore_errors:
+            return
+        for child in path.iterdir():
+            if child.is_dir():
+                self.rmtree(child)
+            else:
+                child.unlink()
+        if not ignore_errors:
             raise OSError(errno.EBUSY, "Device or resource busy", str(path))
 
 
