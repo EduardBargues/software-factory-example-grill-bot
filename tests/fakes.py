@@ -17,6 +17,7 @@ from slack_sdk.errors import SlackApiError
 
 from grill_bot.models.git import CloneUrl
 from grill_bot.models.github import IssueRef
+from tests.claude_stream import SESSION_ID
 
 _ISSUE_STATES = ("open", "closed", "all")
 
@@ -357,6 +358,12 @@ class FakeClaudeProcess:
         assert self.stdin is not None
         return "".join(self.stdin.written)
 
+    def refuse(self, error: str) -> None:
+        self._exit_code = 1
+        self._lines = []
+        if self.stderr is not None:
+            self.stderr = StringIO(error) if self._text else BytesIO(error.encode())
+
     def kill(self) -> None:
         self.killed = True
 
@@ -409,6 +416,7 @@ class FakeClaude:
         self.exit_code = 0
         self.seconds = 0
         self.turns: list[FakeClaudeProcess] = []
+        self.conversations: set[str] = set()
         self.timers: list[FakeTimer] = []
 
     def which(self, name: str) -> str | None:
@@ -426,9 +434,15 @@ class FakeClaude:
     ) -> FakeClaudeProcess:
         if cwd is not None and not cwd.is_dir():
             raise FileNotFoundError(errno.ENOENT, "No such file or directory", str(cwd))
+        if args[0] != self.path:
+            raise FileNotFoundError(errno.ENOENT, "No such file or directory", args[0])
         pipes = (stdin == PIPE, stdout == PIPE, stderr == PIPE)
         process = FakeClaudeProcess(self, args, cwd, pipes=pipes, text=bool(text))
         self.turns.append(process)
+        if "--resume" not in args:
+            self.conversations.add(SESSION_ID)
+        elif (resumed := args[args.index("--resume") + 1]) not in self.conversations:
+            process.refuse(f"No conversation found with session ID: {resumed}")
         return process
 
     def timer(self, interval: float, function: Callable[[], None]) -> FakeTimer:

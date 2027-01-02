@@ -125,6 +125,7 @@ class _Given:
         issue: IssueRef,
         session_id: str = SESSION_ID,
     ) -> None:
+        scenario.claude.conversations.add(session_id)
         scenario.sessions.append(
             GrillingSession(
                 slack_thread=SlackThread(channel=ChannelId(CHANNEL), thread_ts=ThreadTs(in_thread)),
