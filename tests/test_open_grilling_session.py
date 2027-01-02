@@ -1,4 +1,3 @@
-import json
 from pathlib import Path
 
 from grill_bot.models.github import IssueNumber, IssueRef, Label, RepoName
@@ -204,13 +203,23 @@ def test_the_session_file_records_the_pending_session(scenario: Scenario, tmp_pa
     when.the_escalation_is_opened(
         scenario, issue=ISSUE, default_channel="C_FALLBACK", workdir_base=tmp_path
     )
-    meta = {
-        "slack_thread": {"channel": "C_FALLBACK", "thread_ts": OPENER_TS},
-        "issue": {"repo": "owner/repo", "number": 7},
-        "claude_session": {"id": None},
-    }
     session_file = scenario.sessions[0].workdir / "session.json"
-    assert session_file.read_text() == json.dumps(meta, indent=2)
+    assert (
+        session_file.read_text()
+        == """{
+  "slack_thread": {
+    "channel": "C_FALLBACK",
+    "thread_ts": "opener.ts.001"
+  },
+  "issue": {
+    "repo": "owner/repo",
+    "number": 7
+  },
+  "claude_session": {
+    "id": null
+  }
+}"""
+    )
 
 
 def test_when_the_workdir_base_does_not_exist_yet(scenario: Scenario, tmp_path: Path) -> None:
